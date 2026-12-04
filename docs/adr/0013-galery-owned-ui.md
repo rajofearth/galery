@@ -6,7 +6,7 @@ status: accepted
 
 Galery owns the palette, type, shapes, glass, and motion for Photos, Albums, Search, selection, and the Viewer. Compose Foundation provides layout, text, input, and animation. Media3 handles playback and Coil handles decoding. The active build settings are in `app/build.gradle.kts`.
 
-- Keep the fixed dark palette and type in `ui/theme/Theme.kt`. Use `GalleryDesign.kt` for shared shapes, control sizing, press motion, and springs.
+- Keep the light and dark palettes and type in `ui/theme/Theme.kt`. Settings can follow the device theme or choose light or dark. Keep the Viewer dark so its chrome stays legible over media. Use `GalleryDesign.kt` for shared shapes, control sizing, press motion, and springs.
 - Apply sampled glass through `GlassBackdrop.kt`. Position samples in screen coordinates so the same material works in the main window, menus, and sheets.
 - Use the floating dock in compact windows and the side rail in wide windows. Keep chrome inside system insets and let media draw behind it.
 - Tap a photo or video to show or hide Viewer controls. Use the dedicated play button to start or pause video.

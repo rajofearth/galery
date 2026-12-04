@@ -12,7 +12,7 @@ import androidx.compose.foundation.layout.union
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.SubcomposeLayout
-import rs.rajofearth.galery.ui.theme.GalleryPalette
+import rs.rajofearth.galery.ui.theme.GalleryTheme
 
 private enum class GallerySlot { Top, Bottom, Media }
 
@@ -24,7 +24,7 @@ internal fun GalleryScaffold(
     content: @Composable (PaddingValues) -> Unit,
 ) {
     val systemPadding = WindowInsets.systemBars.union(WindowInsets.displayCutout).asPaddingValues()
-    SubcomposeLayout(modifier.background(GalleryPalette.background)) { constraints ->
+    SubcomposeLayout(modifier.background(GalleryTheme.colors.background)) { constraints ->
         val loose = constraints.copy(minWidth = 0, minHeight = 0)
         val top = subcompose(GallerySlot.Top, topBar).map { it.measure(loose) }
         val bottom = subcompose(GallerySlot.Bottom, bottomBar).map { it.measure(loose) }

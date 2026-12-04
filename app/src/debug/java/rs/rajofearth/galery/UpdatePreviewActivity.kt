@@ -29,7 +29,7 @@ import rs.rajofearth.galery.ui.GalleryDesign
 import rs.rajofearth.galery.ui.GalleryPillAction
 import rs.rajofearth.galery.ui.UpdatePhase
 import rs.rajofearth.galery.ui.UpdateSheet
-import rs.rajofearth.galery.ui.theme.GalleryPalette
+import rs.rajofearth.galery.ui.theme.GalleryTheme
 import rs.rajofearth.galery.ui.theme.GalleryText
 import rs.rajofearth.galery.ui.theme.GalleryTypography
 
@@ -110,14 +110,14 @@ private fun UpdatePreview(scenario: String) {
     }
 
     Column(
-        Modifier.fillMaxSize().background(GalleryPalette.background)
+        Modifier.fillMaxSize().background(GalleryTheme.colors.background)
             .safeDrawingPadding().padding(GalleryDesign.inset),
         verticalArrangement = Arrangement.spacedBy(GalleryDesign.separation),
     ) {
         GalleryText("Update preview", style = GalleryTypography.headlineMedium)
         GalleryText(
             if (completed) "Mock installation complete" else "Simulated download and installation",
-            color = GalleryPalette.onSurfaceVariant,
+            color = GalleryTheme.colors.onSurfaceVariant,
         )
         GalleryPillAction(if (completed) "Replay preview" else "View update") {
             phase = UpdatePhase.Offer

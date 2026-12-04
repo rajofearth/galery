@@ -14,7 +14,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.selection.SelectionContainer
-import rs.rajofearth.galery.ui.theme.GalleryPalette
+import rs.rajofearth.galery.ui.theme.GalleryTheme
 import rs.rajofearth.galery.ui.theme.GalleryTypography
 import rs.rajofearth.galery.ui.theme.GalleryText
 import androidx.compose.runtime.Composable
@@ -58,7 +58,7 @@ internal fun MediaDetailsDialog(
 @Composable
 private fun MediaDetailsFields(item: MediaItem, isFavorite: Boolean) {
     val context = LocalContext.current
-    val cardTint = GalleryPalette.surfaceContainerHighest.copy(alpha = 0.48f)
+    val cardTint = GalleryTheme.colors.surfaceContainerHighest.copy(alpha = 0.48f)
     val unknown = stringResource(R.string.media_details_unknown)
     val folder = item.relativePath.trimEnd('/').ifBlank {
         item.filePath?.substringBeforeLast('/', missingDelimiterValue = "").orEmpty()
@@ -91,7 +91,7 @@ private fun MediaDetailsFields(item: MediaItem, isFavorite: Boolean) {
                         GalleryText(
                             dateTaken,
                             style = GalleryTypography.bodySmall,
-                            color = GalleryPalette.onSurfaceVariant,
+                            color = GalleryTheme.colors.onSurfaceVariant,
                         )
                     }
                 }
@@ -142,13 +142,13 @@ private fun DetailField(label: Int, value: String) {
         GalleryText(
             stringResource(label),
             modifier = Modifier.weight(0.36f),
-            color = GalleryPalette.onSurfaceVariant,
+            color = GalleryTheme.colors.onSurfaceVariant,
             style = GalleryTypography.bodyMedium,
         )
         GalleryText(
             value,
             modifier = Modifier.weight(0.64f),
-            color = GalleryPalette.onSurface,
+            color = GalleryTheme.colors.onSurface,
             style = GalleryTypography.bodyMedium,
         )
     }

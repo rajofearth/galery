@@ -57,7 +57,7 @@ import rs.rajofearth.galery.data.canRename
 import rs.rajofearth.galery.data.folder
 import rs.rajofearth.galery.data.moveAlbumMedia
 import rs.rajofearth.galery.ui.theme.GalleryIcon
-import rs.rajofearth.galery.ui.theme.GalleryPalette
+import rs.rajofearth.galery.ui.theme.GalleryTheme
 import rs.rajofearth.galery.ui.theme.GalleryText
 import rs.rajofearth.galery.ui.theme.GalleryTypography
 
@@ -213,7 +213,7 @@ private fun AlbumMovePicker(
         GalleryText(stringResource(R.string.album_move_title), style = GalleryTypography.titleLarge)
         GalleryText(
             pluralStringResource(R.plurals.album_move_prompt, items.size, items.size),
-            color = GalleryPalette.onSurfaceVariant,
+            color = GalleryTheme.colors.onSurfaceVariant,
             style = GalleryTypography.bodyMedium,
         )
         AlbumActionRow(R.string.album_create, Icons.Filled.CreateNewFolder, onClick = onCreate)
@@ -227,7 +227,7 @@ private fun AlbumMovePicker(
                     GalleryText(album.name, style = GalleryTypography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     GalleryText(
                         album.folder.path,
-                        color = GalleryPalette.onSurfaceVariant,
+                        color = GalleryTheme.colors.onSurfaceVariant,
                         style = GalleryTypography.bodyMedium,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -240,7 +240,7 @@ private fun AlbumMovePicker(
 
 @Composable
 private fun AlbumActionRow(label: Int, icon: ImageVector, destructive: Boolean = false, onClick: () -> Unit) {
-    val tint = if (destructive) GalleryPalette.error else GalleryPalette.onSurface
+    val tint = if (destructive) GalleryTheme.colors.error else GalleryTheme.colors.onSurface
     Row(
         Modifier.fillMaxWidth().clip(GalleryDesign.cover).clickable(role = Role.Button, onClick = onClick)
             .heightIn(min = GalleryDesign.target),
@@ -272,17 +272,17 @@ private fun AlbumNameForm(
         BasicTextField(
             value = input,
             onValueChange = { input = it },
-            modifier = Modifier.fillMaxWidth().clip(GalleryDesign.cover).background(GalleryPalette.surfaceContainer)
+            modifier = Modifier.fillMaxWidth().clip(GalleryDesign.cover).background(GalleryTheme.colors.surfaceContainer)
                 .padding(GalleryDesign.inset),
-            textStyle = GalleryTypography.bodyLarge.copy(color = GalleryPalette.onSurface),
-            cursorBrush = SolidColor(GalleryPalette.primary),
+            textStyle = GalleryTypography.bodyLarge.copy(color = GalleryTheme.colors.onSurface),
+            cursorBrush = SolidColor(GalleryTheme.colors.primary),
             singleLine = true,
             keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
         )
         if (nameTaken || (input.isNotBlank() && destination == null)) {
             GalleryText(
                 stringResource(if (nameTaken) R.string.album_name_used else R.string.album_name_invalid),
-                color = GalleryPalette.error,
+                color = GalleryTheme.colors.error,
                 style = GalleryTypography.bodyMedium,
             )
         }

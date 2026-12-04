@@ -24,11 +24,15 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.RadioButtonChecked
+import androidx.compose.material.icons.filled.RadioButtonUnchecked
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -54,8 +58,9 @@ import androidx.core.net.toUri
 import kotlinx.coroutines.launch
 import rs.rajofearth.galery.R
 import rs.rajofearth.galery.data.GALERY_SOURCE_URL
+import rs.rajofearth.galery.data.GalleryAppearance
 import rs.rajofearth.galery.ui.theme.GalleryIcon
-import rs.rajofearth.galery.ui.theme.GalleryPalette
+import rs.rajofearth.galery.ui.theme.GalleryTheme
 import rs.rajofearth.galery.ui.theme.GalleryText
 import rs.rajofearth.galery.ui.theme.GalleryTypography
 
@@ -64,7 +69,12 @@ private enum class SettingsPage(val nameRes: Int) {
 }
 
 @Composable
-internal fun GallerySettings(updates: GalleryUpdates, onClose: () -> Unit) {
+internal fun GallerySettings(
+    updates: GalleryUpdates,
+    appearance: GalleryAppearance,
+    onAppearance: (GalleryAppearance) -> Unit,
+    onClose: () -> Unit,
+) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val pageState = rememberSaveableStateHolder()
@@ -75,7 +85,7 @@ internal fun GallerySettings(updates: GalleryUpdates, onClose: () -> Unit) {
 
     BackHandler(onBack = ::goBack)
     Column(
-        Modifier.fillMaxSize().background(GalleryPalette.background).safeDrawingPadding(),
+        Modifier.fillMaxSize().background(GalleryTheme.colors.background).safeDrawingPadding(),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Row(
@@ -112,6 +122,14 @@ internal fun GallerySettings(updates: GalleryUpdates, onClose: () -> Unit) {
                             else -> stringResource(R.string.update_using_github)
                         }
                         AppIdentity(updates.version)
+                        SettingsGroup(R.string.appearance) {
+                            Column(Modifier.selectableGroup()) {
+                                GalleryAppearance.entries.forEachIndexed { index, option ->
+                                    if (index > 0) SettingsDivider()
+                                    AppearanceRow(option, option == appearance) { onAppearance(option) }
+                                }
+                            }
+                        }
                         SettingsGroup(R.string.update_section) {
                             val busy = updates.checking
                             UpdateAction(
@@ -143,7 +161,7 @@ internal fun GallerySettings(updates: GalleryUpdates, onClose: () -> Unit) {
                         GalleryText(
                             stringResource(R.string.about_galery),
                             modifier = Modifier.padding(horizontal = GalleryDesign.gap),
-                            color = GalleryPalette.onSurfaceVariant,
+                            color = GalleryTheme.colors.onSurfaceVariant,
                         )
                         SettingsGroup {
                             SettingsRow(R.string.view_source) {
@@ -171,6 +189,29 @@ internal fun GallerySettings(updates: GalleryUpdates, onClose: () -> Unit) {
 }
 
 @Composable
+private fun AppearanceRow(option: GalleryAppearance, selected: Boolean, onSelect: () -> Unit) {
+    val label = when (option) {
+        GalleryAppearance.System -> R.string.appearance_system
+        GalleryAppearance.Light -> R.string.appearance_light
+        GalleryAppearance.Dark -> R.string.appearance_dark
+    }
+    Row(
+        Modifier.fillMaxWidth().selectable(selected, role = Role.RadioButton, onClick = onSelect)
+            .heightIn(min = GalleryDesign.target).padding(horizontal = GalleryDesign.inset, vertical = GalleryDesign.gap),
+        horizontalArrangement = Arrangement.spacedBy(GalleryDesign.separation),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        GalleryIcon(
+            if (selected) Icons.Filled.RadioButtonChecked else Icons.Filled.RadioButtonUnchecked,
+            null,
+            Modifier.size(GalleryDesign.icon),
+            tint = if (selected) GalleryTheme.colors.primary else GalleryTheme.colors.onSurfaceVariant,
+        )
+        GalleryText(stringResource(label), style = GalleryTypography.titleMedium)
+    }
+}
+
+@Composable
 private fun AppIdentity(version: String) {
     AppIdentityLabel(stringResource(R.string.app_version, version), Modifier.padding(horizontal = GalleryDesign.gap))
 }
@@ -183,7 +224,7 @@ internal fun AppIdentityLabel(detail: String, modifier: Modifier = Modifier) {
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(
-            Modifier.size(GalleryDesign.dock).clip(GalleryDesign.cover).background(GalleryPalette.surfaceContainer),
+            Modifier.size(GalleryDesign.dock).clip(GalleryDesign.cover).background(GalleryTheme.dark.surfaceContainer),
             contentAlignment = Alignment.Center,
         ) {
             Image(
@@ -196,7 +237,7 @@ internal fun AppIdentityLabel(detail: String, modifier: Modifier = Modifier) {
             GalleryText(stringResource(R.string.app_name), style = GalleryTypography.titleLarge)
             GalleryText(
                 detail,
-                color = GalleryPalette.onSurfaceVariant,
+                color = GalleryTheme.colors.onSurfaceVariant,
                 style = GalleryTypography.bodyMedium,
             )
         }
@@ -214,7 +255,7 @@ private fun SettingsGroup(title: Int? = null, content: @Composable () -> Unit) {
             )
         }
         Column(
-            Modifier.fillMaxWidth().clip(GalleryDesign.panel).background(GalleryPalette.surfaceContainer),
+            Modifier.fillMaxWidth().clip(GalleryDesign.panel).background(GalleryTheme.colors.surfaceContainer),
         ) { content() }
     }
 }
@@ -223,7 +264,7 @@ private fun SettingsGroup(title: Int? = null, content: @Composable () -> Unit) {
 private fun SettingsDivider() {
     Box(
         Modifier.fillMaxWidth().padding(horizontal = GalleryDesign.inset).height(1.dp)
-            .background(GalleryPalette.outlineVariant),
+            .background(GalleryTheme.colors.outlineVariant),
     )
 }
 
@@ -236,7 +277,7 @@ private fun UpdateAction(status: String, warning: Boolean, label: String, enable
         GalleryText(
             status,
             modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-            color = if (warning) GalleryPalette.error else GalleryPalette.onSurface,
+            color = if (warning) GalleryTheme.colors.error else GalleryTheme.colors.onSurface,
             style = GalleryTypography.titleMedium,
         )
         GalleryPillAction(label, primary = true, enabled = enabled, onClick = onClick)
@@ -255,17 +296,17 @@ private fun AutomaticUpdateRow(checked: Boolean, toggle: () -> Unit) {
             GalleryText(stringResource(R.string.update_automatic), style = GalleryTypography.titleMedium)
             GalleryText(
                 stringResource(R.string.update_automatic_summary),
-                color = GalleryPalette.onSurfaceVariant,
+                color = GalleryTheme.colors.onSurfaceVariant,
                 style = GalleryTypography.bodyMedium,
             )
         }
         val track by animateColorAsState(
-            if (checked) GalleryPalette.surfaceContainerHighest else GalleryPalette.surfaceContainerHigh,
+            if (checked) GalleryTheme.colors.surfaceContainerHighest else GalleryTheme.colors.surfaceContainerHigh,
             GalleryDesign.effects(),
             label = "Update switch track",
         )
         val thumb by animateColorAsState(
-            if (checked) GalleryPalette.primary else GalleryPalette.onSurfaceVariant,
+            if (checked) GalleryTheme.colors.primary else GalleryTheme.colors.onSurfaceVariant,
             GalleryDesign.effects(),
             label = "Update switch thumb",
         )
@@ -296,7 +337,7 @@ private fun SettingsRow(label: Int, onClick: () -> Unit) {
         GalleryText(stringResource(label), Modifier.weight(1f), style = GalleryTypography.titleMedium)
         GalleryIcon(
             Icons.AutoMirrored.Filled.KeyboardArrowRight, null, Modifier.size(GalleryDesign.icon),
-            tint = GalleryPalette.onSurfaceVariant,
+            tint = GalleryTheme.colors.onSurfaceVariant,
         )
     }
 }
@@ -308,6 +349,6 @@ private fun PolicySection(title: Int, body: Int) {
         verticalArrangement = Arrangement.spacedBy(GalleryDesign.gap),
     ) {
         GalleryText(stringResource(title), Modifier.semantics { heading() }, style = GalleryTypography.titleMedium)
-        GalleryText(stringResource(body), color = GalleryPalette.onSurfaceVariant)
+        GalleryText(stringResource(body), color = GalleryTheme.colors.onSurfaceVariant)
     }
 }

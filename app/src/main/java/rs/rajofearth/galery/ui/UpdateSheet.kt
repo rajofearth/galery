@@ -30,7 +30,7 @@ import androidx.compose.ui.unit.dp
 import rs.rajofearth.galery.R
 import rs.rajofearth.galery.data.GaleryRelease
 import rs.rajofearth.galery.data.UpdateDownloadProgress
-import rs.rajofearth.galery.ui.theme.GalleryPalette
+import rs.rajofearth.galery.ui.theme.GalleryTheme
 import rs.rajofearth.galery.ui.theme.GalleryText
 import rs.rajofearth.galery.ui.theme.GalleryTypography
 
@@ -77,7 +77,7 @@ internal fun UpdateSheet(
             AppIdentityLabel(stringResource(R.string.update_version_transition, installedVersion, release.version))
             GalleryText(
                 stringResource(R.string.update_download_size, size),
-                color = GalleryPalette.onSurfaceVariant,
+                color = GalleryTheme.colors.onSurfaceVariant,
                 style = GalleryTypography.bodyMedium,
             )
             Column(
@@ -87,7 +87,7 @@ internal fun UpdateSheet(
                 GalleryText(stringResource(R.string.update_release_notes), Modifier.semantics { heading() }, style = GalleryTypography.titleMedium)
                 GalleryText(
                     notes.ifBlank { stringResource(R.string.update_no_notes) },
-                    color = GalleryPalette.onSurfaceVariant,
+                    color = GalleryTheme.colors.onSurfaceVariant,
                     style = GalleryTypography.bodyMedium,
                 )
             }
@@ -95,7 +95,7 @@ internal fun UpdateSheet(
                 GalleryText(
                     stringResource(status),
                     Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-                    color = if (phase == UpdatePhase.Failed) GalleryPalette.error else GalleryPalette.onSurface,
+                    color = if (phase == UpdatePhase.Failed) GalleryTheme.colors.error else GalleryTheme.colors.onSurface,
                     style = GalleryTypography.titleSmall,
                 )
             }
@@ -130,16 +130,16 @@ private fun UpdateProgress(progress: UpdateDownloadProgress, total: Int, formatt
     val fraction = (progress.bytes.toFloat() / total).coerceIn(0f, 1f)
     val fill = animateFloatAsState(fraction, GalleryDesign.effects(), label = "Update progress")
     Box(
-        Modifier.fillMaxWidth().height(6.dp).clip(CircleShape).background(GalleryPalette.surfaceContainerHighest)
+        Modifier.fillMaxWidth().height(6.dp).clip(CircleShape).background(GalleryTheme.colors.surfaceContainerHighest)
             .semantics { progressBarRangeInfo = ProgressBarRangeInfo(fraction, 0f..1f) },
     ) {
-        Box(Modifier.fillMaxWidth(fill.value.coerceIn(0f, 1f)).height(6.dp).background(GalleryPalette.primary, CircleShape))
+        Box(Modifier.fillMaxWidth(fill.value.coerceIn(0f, 1f)).height(6.dp).background(GalleryTheme.colors.primary, CircleShape))
     }
     if (progress.bytes > 0) {
         val transferred = Formatter.formatShortFileSize(context, progress.bytes.toLong())
         GalleryText(
             stringResource(R.string.update_transfer, transferred, formattedTotal),
-            color = GalleryPalette.onSurfaceVariant,
+            color = GalleryTheme.colors.onSurfaceVariant,
             style = GalleryTypography.bodySmall,
         )
     }
@@ -148,7 +148,7 @@ private fun UpdateProgress(progress: UpdateDownloadProgress, total: Int, formatt
         val left = (total - progress.bytes + progress.bytesPerSecond - 1) / progress.bytesPerSecond
         GalleryText(
             stringResource(R.string.update_speed_and_eta, speed, DateUtils.formatElapsedTime(left)),
-            color = GalleryPalette.onSurfaceVariant,
+            color = GalleryTheme.colors.onSurfaceVariant,
             style = GalleryTypography.bodySmall,
         )
     }

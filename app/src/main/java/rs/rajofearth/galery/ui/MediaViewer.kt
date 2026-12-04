@@ -30,7 +30,7 @@ import androidx.compose.material.icons.filled.*
 import androidx.compose.material.icons.outlined.FavoriteBorder
 import rs.rajofearth.galery.ui.theme.GalleryIcon
 import rs.rajofearth.galery.ui.theme.GalleryText
-import rs.rajofearth.galery.ui.theme.GalleryPalette
+import rs.rajofearth.galery.ui.theme.GalleryTheme
 import rs.rajofearth.galery.ui.theme.GalleryTypography
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -73,6 +73,7 @@ import androidx.media3.common.Player
 import androidx.media3.common.VideoSize
 import androidx.media3.exoplayer.ExoPlayer
 import coil3.compose.AsyncImage
+import coil3.memory.MemoryCache
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.text.DateFormat
@@ -86,6 +87,7 @@ import kotlin.math.abs
 internal fun MediaViewer(
     items: List<MediaItem>,
     initialIndex: Int,
+    initialThumbnail: MemoryCache.Key? = null,
     onDismiss: () -> Unit,
     visible: Boolean,
     onGlassSource: ((() -> GlassFrame?)?) -> Unit = {},
@@ -103,9 +105,9 @@ internal fun MediaViewer(
     val pageIndex = pager.settledPage.coerceIn(items.indices)
     val currentItem = items[pageIndex]
     val scope = rememberCoroutineScope()
-    val backdrop = rememberGlassBackdrop(enabled = !currentItem.isVideo)
-    val videoBackdrop = remember(currentItem.key) { mutableStateOf<GlassFrame?>(null) }
     var showViewerChrome by remember { mutableStateOf(true) }
+    val backdrop = rememberGlassBackdrop(enabled = visible && showViewerChrome && !currentItem.isVideo)
+    val videoBackdrop = remember(currentItem.key) { mutableStateOf<GlassFrame?>(null) }
     val toggleChrome: () -> Unit = { showViewerChrome = !showViewerChrome }
     val chromeAction = stringResource(if (showViewerChrome) R.string.viewer_hide_controls else R.string.viewer_show_controls)
     val mediaFrame: () -> GlassFrame? = remember(backdrop, videoBackdrop, currentItem.isVideo) {
@@ -124,13 +126,15 @@ internal fun MediaViewer(
     }
     LaunchedEffect(currentItem.key) { onPageChanged(currentItem) }
     CompositionLocalProvider(LocalGalleryGlass provides backdrop) {
-    BoxWithConstraints(Modifier.fillMaxSize().background(GalleryPalette.background)
+    BoxWithConstraints(Modifier.fillMaxSize().background(GalleryTheme.colors.background)
         .windowInsetsPadding(WindowInsets.systemBars)) {
         val landscapeVideo = currentItem.isVideo && maxWidth > maxHeight
         val wideVideo = landscapeVideo && maxWidth >= 600.dp
         HorizontalPager(
             state = pager,
-            modifier = Modifier.fillMaxSize().then(if (currentItem.isVideo) Modifier else Modifier.glassBackdropSource(backdrop)),
+            modifier = Modifier.fillMaxSize().then(
+                if (backdrop.enabled) Modifier.glassBackdropSource(backdrop) else Modifier,
+            ),
             key = { items[it].key },
             userScrollEnabled = visible,
             beyondViewportPageCount = 1,
@@ -148,7 +152,11 @@ internal fun MediaViewer(
                     onTap = toggleChrome,
                 )
             } else {
-                ViewerPhoto(item, onDismiss, chromeAction, onTap = toggleChrome)
+                ViewerPhoto(
+                    item, onDismiss, chromeAction,
+                    thumbnail = initialThumbnail.takeIf { page == initialIndex },
+                    onTap = toggleChrome,
+                )
             }
         }
         AnimatedVisibility(showViewerChrome, enter = fadeIn(GalleryDesign.effects()), exit = fadeOut(GalleryDesign.effects())) {
@@ -171,7 +179,7 @@ internal fun MediaViewer(
                     scope.launch { pager.animateScrollToPage(index, animationSpec = GalleryDesign.spatial()) }
                 }
             }
-            val tint = GalleryPalette.surfaceContainer.copy(alpha = GalleryDesign.viewerTintOpacity)
+            val tint = GalleryTheme.colors.surfaceContainer.copy(alpha = GalleryDesign.viewerTintOpacity)
             Row(
                 Modifier.widthIn(max = 440.dp).fillMaxWidth()
                     .padding(horizontal = GalleryDesign.inset),
@@ -192,7 +200,7 @@ internal fun MediaViewer(
                                 stringResource(if (isFavorite) R.string.viewer_remove_favorite else R.string.viewer_add_favorite),
                                 onToggleFavorite,
                                 Modifier.semantics { selected = isFavorite },
-                                tint = if (isFavorite) GalleryPalette.primary else GalleryPalette.onSurface,
+                                tint = if (isFavorite) GalleryTheme.colors.primary else GalleryTheme.colors.onSurface,
                             )
                         }
                         if (onRestore == null && onTrash != null) {
@@ -217,7 +225,7 @@ private fun ViewerHeader(
     onDismiss: () -> Unit,
     frame: () -> GlassFrame?,
 ) {
-    val colors = GalleryPalette
+    val colors = GalleryTheme.colors
     val tint = colors.surfaceContainer.copy(alpha = GalleryDesign.viewerTintOpacity)
     Row(
         Modifier.fillMaxWidth()
@@ -398,7 +406,7 @@ private fun ViewerVideo(
             exit = fadeOut(GalleryDesign.effects())) {
             Box(Modifier.fillMaxSize()) {
 
-                val colors = GalleryPalette
+                val colors = GalleryTheme.colors
                 val frameAtDraw = { actionBackdrop?.value }
                 Row(
                     Modifier.align(if (wideVideo) Alignment.BottomStart else Alignment.BottomCenter)
@@ -526,6 +534,7 @@ private fun VideoSeekBar(
 private fun ViewerPhoto(
     item: MediaItem, onDismiss: () -> Unit,
     chromeAction: String,
+    thumbnail: MemoryCache.Key?,
     onTap: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -554,7 +563,7 @@ private fun ViewerPhoto(
             },
         contentAlignment = Alignment.Center,
     ) {
-        AsyncImage(rememberMediaImageModel(item), item.displayName,
+        AsyncImage(rememberMediaImageModel(item, placeholder = thumbnail), item.displayName,
             onSuccess = galleryImageReady(),
             modifier = Modifier.graphicsLayer {
                 scaleX = zoom.scale

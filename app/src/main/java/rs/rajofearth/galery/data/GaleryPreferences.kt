@@ -3,8 +3,27 @@ package rs.rajofearth.galery.data
 import android.content.Context
 import androidx.core.content.edit
 
+internal enum class GalleryAppearance {
+    System, Light, Dark;
+
+    fun usesLightPalette(systemDark: Boolean): Boolean = when (this) {
+        System -> !systemDark
+        Light -> true
+        Dark -> false
+    }
+}
+
 class GaleryPreferences(context: Context) {
     private val preferences = context.getSharedPreferences("galery", Context.MODE_PRIVATE)
+
+    internal var appearance: GalleryAppearance
+        get() {
+            val value = preferences.getString(APPEARANCE, null)
+            return GalleryAppearance.entries.firstOrNull { it.name == value } ?: GalleryAppearance.Dark
+        }
+        set(value) {
+            preferences.edit { putString(APPEARANCE, value.name) }
+        }
 
     var layout: MediaLayout
         get() = MediaLayout.entries.firstOrNull { it.name == preferences.getString(LAYOUT, null) }
@@ -51,6 +70,7 @@ class GaleryPreferences(context: Context) {
     }
 
     private companion object {
+        const val APPEARANCE = "appearance"
         const val LAYOUT = "media_layout"
         const val SORT_FIELD = "media_sort_field"
         const val SORT_DESCENDING = "media_sort_descending"

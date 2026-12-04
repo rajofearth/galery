@@ -13,6 +13,7 @@ import coil3.compose.AsyncImagePainter
 import coil3.decode.DataSource
 import coil3.fetch.Fetcher
 import coil3.fetch.ImageFetchResult
+import coil3.memory.MemoryCache
 import coil3.size.Dimension
 import coil3.size.Precision
 import coil3.toAndroidUri
@@ -29,12 +30,17 @@ internal fun galleryImageReady(): ((AsyncImagePainter.State.Success) -> Unit)? {
 }
 
 @Composable
-fun rememberMediaImageModel(item: MediaItem, thumbnail: Boolean = false): Any {
+fun rememberMediaImageModel(
+    item: MediaItem,
+    thumbnail: Boolean = false,
+    placeholder: MemoryCache.Key? = null,
+): Any {
     val context = LocalContext.current
-    return remember(context, item.key, thumbnail) {
-        if (item.isVideo || thumbnail) {
+    return remember(context, item.key, thumbnail, placeholder) {
+        if (item.isVideo || thumbnail || placeholder != null) {
             ImageRequest.Builder(context)
                 .data(item.contentUri)
+                .placeholderMemoryCacheKey(placeholder)
                 .apply {
                     if (thumbnail) {
                         precision(Precision.INEXACT)

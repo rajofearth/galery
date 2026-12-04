@@ -71,7 +71,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import rs.rajofearth.galery.ui.theme.GalleryIcon
-import rs.rajofearth.galery.ui.theme.GalleryPalette
+import rs.rajofearth.galery.ui.theme.GalleryTheme
 import rs.rajofearth.galery.ui.theme.GalleryTypography
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.layout.height
@@ -181,6 +181,7 @@ internal fun GaleryScreen(
     var timelineOpen by rememberSaveable(tab) { mutableStateOf(false) }
     BackHandler(enabled = timelineOpen) { timelineOpen = false }
     val showAlbums = tab == GaleryTab.Albums && album == null && !trashOpen && !searching
+    val background = GalleryTheme.colors.background
     val title = if (trashOpen) stringResource(R.string.trash_album) else album?.displayName() ?: stringResource(if (tab == GaleryTab.AllMedia) R.string.photos_title else tab.title)
     CompositionLocalProvider(LocalGalleryGlass provides backdrop) {
         BoxWithConstraints(Modifier.fillMaxSize()) {
@@ -197,7 +198,7 @@ internal fun GaleryScreen(
                             searching -> SearchBar(query, onQueryChange, searchFilter, onSearchFilter, onCloseSearch)
                             else -> Row(
                                 Modifier.fillMaxWidth()
-                                    .background(Brush.verticalGradient(listOf(Color.Black, Color.Black.copy(alpha = 0.62f), Color.Transparent)))
+                                    .background(Brush.verticalGradient(listOf(background, background.copy(alpha = 0.78f), Color.Transparent)))
                                     .statusBarsPadding().padding(horizontal = 16.dp, vertical = 8.dp),
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 verticalAlignment = Alignment.CenterVertically,
@@ -239,7 +240,7 @@ internal fun GaleryScreen(
                             ) {
                                 Row(
                                     Modifier.fillMaxWidth()
-                                        .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.75f))))
+                                        .background(Brush.verticalGradient(listOf(Color.Transparent, background.copy(alpha = 0.88f), background)))
                                         .navigationBarsPadding()
                                         .padding(horizontal = 16.dp, vertical = 8.dp),
                                     horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
@@ -265,7 +266,9 @@ internal fun GaleryScreen(
                         },
                         label = "Calendar navigation",
                     ) { showTimeline ->
-                        val gallery = Modifier.fillMaxSize().glassBackdropSource(backdrop).then(
+                        val gallery = Modifier.fillMaxSize().then(
+                            if (backdrop.enabled) Modifier.glassBackdropSource(backdrop) else Modifier,
+                        ).then(
                             if (album != null || trashOpen || searching || tab == GaleryTab.Favorites) {
                                 Modifier.galleryEntrance(listOf(album?.key, trashOpen, searching))
                             } else Modifier,
@@ -359,7 +362,7 @@ private fun AlbumGrid(
 @Composable
 private fun GalleryRail(tab: GaleryTab, onTabSelected: (GaleryTab) -> Unit) {
     Column(
-        Modifier.width(80.dp).background(GalleryPalette.surfaceContainer)
+        Modifier.width(80.dp).background(GalleryTheme.colors.surfaceContainer)
             .safeDrawingPadding().selectableGroup().padding(GalleryDesign.gap),
         verticalArrangement = Arrangement.spacedBy(GalleryDesign.gap),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -368,7 +371,7 @@ private fun GalleryRail(tab: GaleryTab, onTabSelected: (GaleryTab) -> Unit) {
             val selected = tab == destination || destination == GaleryTab.Albums && tab == GaleryTab.Favorites
             Column(
                 Modifier.fillMaxWidth().clip(GalleryDesign.cover)
-                    .background(if (selected) GalleryPalette.surfaceContainerHighest else Color.Transparent)
+                    .background(if (selected) GalleryTheme.colors.surfaceContainerHighest else Color.Transparent)
                     .selectable(selected, role = Role.Tab) { onTabSelected(destination) }
                     .padding(vertical = GalleryDesign.gap),
                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -421,7 +424,7 @@ private fun AlbumCover(
     ) {
         Box(
             Modifier.fillMaxWidth().aspectRatio(1f).clip(GalleryDesign.cover)
-                .background(GalleryPalette.surfaceContainer),
+                .background(GalleryTheme.colors.surfaceContainer),
             contentAlignment = Alignment.Center,
         ) {
             if (cover != null) {
@@ -433,7 +436,7 @@ private fun AlbumCover(
                     contentScale = ContentScale.Crop,
                 )
             } else {
-                GalleryIcon(fallback, null, Modifier.size(32.dp), tint = GalleryPalette.onSurfaceVariant)
+                GalleryIcon(fallback, null, Modifier.size(32.dp), tint = GalleryTheme.colors.onSurfaceVariant)
             }
         }
         Column(Modifier.padding(vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -447,7 +450,7 @@ private fun AlbumCover(
                 GalleryText(
                     pluralStringResource(R.plurals.album_item_count, count, count),
                     style = GalleryTypography.bodySmall,
-                    color = GalleryPalette.onSurfaceVariant,
+                    color = GalleryTheme.colors.onSurfaceVariant,
                 )
             }
         }
@@ -472,7 +475,7 @@ private fun EmptyLibrary(icon: ImageVector, label: Int, modifier: Modifier) {
 
 @Composable
 internal fun LibraryLoadingIndicator() {
-    val colors = GalleryPalette
+    val colors = GalleryTheme.colors
     val rotation by rememberInfiniteTransition(label = "Library loading").animateFloat(
         initialValue = -90f,
         targetValue = 270f,
@@ -502,7 +505,7 @@ private fun SearchBar(
 ) {
     val focus = remember { FocusRequester() }
     val keyboard = LocalSoftwareKeyboardController.current
-    val colors = GalleryPalette
+    val colors = GalleryTheme.colors
     Column(
         Modifier.fillMaxWidth().statusBarsPadding()
             .padding(horizontal = GalleryDesign.inset, vertical = GalleryDesign.gap),
@@ -581,7 +584,7 @@ private fun SortMenu(sort: MediaSort, onSort: (MediaSort) -> Unit) {
                     expanded = false
                 }
             }
-            Box(Modifier.fillMaxWidth().height(1.dp).background(GalleryPalette.outlineVariant))
+            Box(Modifier.fillMaxWidth().height(1.dp).background(GalleryTheme.colors.outlineVariant))
             listOf(true, false).forEach { descending ->
                 GalleryMenuRow(
                     stringResource(if (descending) R.string.sort_descending else R.string.sort_ascending),
@@ -678,7 +681,7 @@ private fun LibraryDock(tab: GaleryTab, onTabSelected: (GaleryTab) -> Unit) {
         GalleryDesign.effects(),
         label = "Library tab indicator",
     )
-    val fill = GalleryPalette.surfaceContainerHighest
+    val fill = GalleryTheme.colors.surfaceContainerHighest
     Row(
         Modifier.galleryPill()
             .selectableGroup()
@@ -803,7 +806,7 @@ private fun GalleryMenuRow(
     destructive: Boolean = false,
     onClick: () -> Unit,
 ) {
-    val colors = GalleryPalette
+    val colors = GalleryTheme.colors
     val color = when {
         !enabled -> colors.onSurfaceVariant
         destructive -> colors.error

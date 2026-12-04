@@ -36,7 +36,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import rs.rajofearth.galery.R
 import rs.rajofearth.galery.data.MediaItem
-import rs.rajofearth.galery.ui.theme.GalleryPalette
+import rs.rajofearth.galery.ui.theme.GalleryTheme
 import rs.rajofearth.galery.ui.theme.GalleryText
 import rs.rajofearth.galery.ui.theme.GalleryTypography
 
@@ -138,7 +138,7 @@ internal fun rememberMediaSelectionActions(
                     pluralStringResource(R.plurals.media_trash_confirm, count, count),
                     style = GalleryTypography.titleLarge,
                 )
-                GalleryText(stringResource(R.string.media_trash_restorable), color = GalleryPalette.onSurfaceVariant)
+                GalleryText(stringResource(R.string.media_trash_restorable), color = GalleryTheme.colors.onSurfaceVariant)
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(GalleryDesign.gap)) {
                     GalleryPillAction(stringResource(R.string.media_trash_cancel), Modifier.weight(1f)) {
                         awaitingConfirmation = emptyList()

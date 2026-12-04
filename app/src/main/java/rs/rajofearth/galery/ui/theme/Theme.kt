@@ -4,6 +4,8 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
@@ -16,20 +18,60 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-internal object GalleryPalette {
-    val primary = Color(0xFFB7DAFF)
-    val onPrimary = Color(0xFF102436)
-    val background = Color.Black
-    val surface = Color.Black
-    val surfaceContainerLow = Color(0xFF131517)
-    val surfaceContainer = Color(0xFF1C1C1E)
-    val surfaceContainerHigh = Color(0xFF222528)
-    val surfaceContainerHighest = Color(0xFF2A2D30)
-    val onSurface = Color(0xFFF6F7F8)
-    val onSurfaceVariant = Color(0xFFA9AFB5)
-    val outlineVariant = Color(0xFF34383C)
-    val error = Color(0xFFFFB4AB)
+@Immutable
+internal data class GalleryPalette(
+    val primary: Color,
+    val onPrimary: Color,
+    val background: Color,
+    val surfaceContainerLow: Color,
+    val surfaceContainer: Color,
+    val surfaceContainerHigh: Color,
+    val surfaceContainerHighest: Color,
+    val onSurface: Color,
+    val onSurfaceVariant: Color,
+    val outlineVariant: Color,
+    val error: Color,
+    val light: Boolean,
+) {
+    val surface get() = background
 }
+
+internal object GalleryTheme {
+    val dark = GalleryPalette(
+        primary = Color(0xFFB7DAFF),
+        onPrimary = Color(0xFF102436),
+        background = Color.Black,
+        surfaceContainerLow = Color(0xFF131517),
+        surfaceContainer = Color(0xFF1C1C1E),
+        surfaceContainerHigh = Color(0xFF222528),
+        surfaceContainerHighest = Color(0xFF2A2D30),
+        onSurface = Color(0xFFF6F7F8),
+        onSurfaceVariant = Color(0xFFA9AFB5),
+        outlineVariant = Color(0xFF34383C),
+        error = Color(0xFFFFB4AB),
+        light = false,
+    )
+
+    val light = GalleryPalette(
+        primary = Color(0xFF245887),
+        onPrimary = Color.White,
+        background = Color(0xFFF8FAFC),
+        surfaceContainerLow = Color(0xFFF1F4F7),
+        surfaceContainer = Color(0xFFE8EDF2),
+        surfaceContainerHigh = Color(0xFFDFE6EE),
+        surfaceContainerHighest = Color(0xFFD6E0EA),
+        onSurface = Color(0xFF141B23),
+        onSurfaceVariant = Color(0xFF4B5865),
+        outlineVariant = Color(0xFFCCD5DF),
+        error = Color(0xFF9E322D),
+        light = true,
+    )
+
+    val colors: GalleryPalette
+        @Composable get() = LocalGalleryPalette.current
+}
+
+internal val LocalGalleryPalette = compositionLocalOf { GalleryTheme.dark }
 
 internal object GalleryTypography {
     val headlineMedium = TextStyle(fontSize = 28.sp, lineHeight = 36.sp, fontWeight = FontWeight.Bold)
@@ -48,7 +90,7 @@ internal object GalleryTypography {
 internal fun GalleryText(
     text: String,
     modifier: Modifier = Modifier,
-    color: Color = GalleryPalette.onSurface,
+    color: Color = GalleryTheme.colors.onSurface,
     style: TextStyle = GalleryTypography.bodyLarge,
     textAlign: TextAlign = TextAlign.Unspecified,
     maxLines: Int = Int.MAX_VALUE,
@@ -68,7 +110,7 @@ internal fun GalleryIcon(
     imageVector: ImageVector,
     contentDescription: String?,
     modifier: Modifier = Modifier,
-    tint: Color = GalleryPalette.onSurface,
+    tint: Color = GalleryTheme.colors.onSurface,
 ) {
     Image(
         painter = rememberVectorPainter(imageVector),

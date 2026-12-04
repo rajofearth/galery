@@ -1,5 +1,6 @@
 package rs.rajofearth.galery.ui
 
+import androidx.activity.compose.ReportDrawnWhen
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.spring
 import androidx.compose.runtime.*
@@ -30,7 +31,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import rs.rajofearth.galery.ui.theme.GalleryIcon
-import rs.rajofearth.galery.ui.theme.GalleryPalette
+import rs.rajofearth.galery.ui.theme.GalleryTheme
 import rs.rajofearth.galery.ui.theme.GalleryTypography
 import rs.rajofearth.galery.ui.theme.GalleryText
 import androidx.compose.ui.Alignment
@@ -45,6 +46,7 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
+import coil3.memory.MemoryCache
 import rs.rajofearth.galery.R
 import rs.rajofearth.galery.data.MediaItem
 import rs.rajofearth.galery.data.MediaLayout
@@ -99,6 +101,14 @@ internal class MediaTilesState internal constructor(
     val layout get() = content.layout
     private val grid get() = content.grid
     internal val rows get() = content.rows
+    internal val visiblePhotoKeys: Sequence<String>
+        get() = if (layout == MediaLayout.Grid) {
+            gridState.layoutInfo.visibleItemsInfo.asSequence()
+                .mapNotNull { (grid.getOrNull(it.index) as? PhotoGridEntry.Photo)?.key }
+        } else {
+            listState.layoutInfo.visibleItemsInfo.asSequence()
+                .flatMap { rows.getOrNull(it.index).orEmpty().asSequence() }.map { it.item.key }
+        }
 
     fun resetScroll() {
         listState.requestScrollToItem(0)
@@ -128,8 +138,9 @@ internal class MediaTilesState internal constructor(
     internal fun populateGrid(
         scope: androidx.compose.foundation.lazy.grid.LazyGridScope,
         targets: MediaTileTargets,
+        onThumbnailReady: ((String) -> Unit)?,
         selectedKeys: Set<String>,
-        onOpen: (MediaItem) -> Unit,
+        onOpen: (MediaItem, MemoryCache.Key?) -> Unit,
         onSelect: (MediaItem) -> Unit,
     ) = with(scope) {
         items(
@@ -139,7 +150,7 @@ internal class MediaTilesState internal constructor(
             contentType = { if (it is PhotoGridEntry.Day) "date" else "media" },
         ) { entry ->
             when (entry) {
-                is PhotoGridEntry.Photo -> MediaTile(targets, entry.item, selectedKeys, onOpen, onSelect, Modifier.aspectRatio(1f))
+                is PhotoGridEntry.Photo -> MediaTile(targets, entry.item, selectedKeys, onOpen, onSelect, Modifier.aspectRatio(1f), onThumbnailReady)
                 is PhotoGridEntry.Day -> {
                     val text = if (entry.timestamp > 0L) {
                         remember(entry.timestamp) { galleryDayLabel(entry.timestamp) }
@@ -168,10 +179,11 @@ internal fun MediaTiles(
     mediaKeys: () -> List<String>,
     onRangeSelectionChange: (Set<String>) -> Unit,
     selectedKeys: Set<String>,
-    onOpen: (MediaItem) -> Unit,
+    onOpen: (MediaItem, MemoryCache.Key?) -> Unit,
     onSelect: (MediaItem) -> Unit,
     modifier: Modifier = Modifier,
     contentPadding: PaddingValues = PaddingValues(0.dp),
+    reportStartup: Boolean = false,
 ) {
     val layout = state.layout
     val motion = spring<Float>(dampingRatio = 1f, stiffness = 600f)
@@ -185,6 +197,19 @@ internal fun MediaTiles(
         }
     }
     val targets = remember(state) { MediaTileTargets() }
+    val ready = remember(state) { mutableStateMapOf<String, Unit>() }
+    var reported by remember { mutableStateOf(false) }
+    if (reportStartup && !reported) {
+        ReportDrawnWhen {
+            val keys = state.visiblePhotoKeys.iterator()
+            (keys.hasNext() && keys.asSequence().all(ready::containsKey)).also {
+                if (it) reported = true
+            }
+        }
+    }
+    val onThumbnailReady: ((String) -> Unit)? = if (reportStartup && !reported) {
+        remember(ready) { { key -> ready[key] = Unit } }
+    } else null
     val rangeGesture = mediaRangeGesture(state, targets, mediaKeys, selectedKeys, onRangeSelectionChange, contentPadding)
     val animatedModifier = modifier.graphicsLayer {
         alpha = 0.78f + 0.22f * arrival.value
@@ -200,7 +225,7 @@ internal fun MediaTiles(
             horizontalArrangement = Arrangement.spacedBy(tileGap),
             verticalArrangement = Arrangement.spacedBy(tileGap),
         ) {
-            state.populateGrid(this, targets, selectedKeys, onOpen, onSelect)
+            state.populateGrid(this, targets, onThumbnailReady, selectedKeys, onOpen, onSelect)
         }
     } else BoxWithConstraints(animatedModifier) {
         val availableWidth = maxWidth
@@ -222,6 +247,7 @@ internal fun MediaTiles(
                             MediaTile(
                                 targets, tile.item, selectedKeys, onOpen, onSelect,
                                 Modifier.weight(tile.clampedAspect).fillMaxSize(),
+                                onThumbnailReady,
                             )
                         }
                     }
@@ -236,11 +262,13 @@ private fun MediaTile(
     targets: MediaTileTargets,
     item: MediaItem,
     selectedKeys: Set<String>,
-    onOpen: (MediaItem) -> Unit,
+    onOpen: (MediaItem, MemoryCache.Key?) -> Unit,
     onSelect: (MediaItem) -> Unit,
     modifier: Modifier,
+    onThumbnailReady: ((String) -> Unit)?,
 ) {
     val isSelected = item.key in selectedKeys
+    val thumbnail = remember(item.key) { mutableStateOf<MemoryCache.Key?>(null) }
     val shape = androidx.compose.ui.graphics.RectangleShape
     val selectionLabel = stringResource(R.string.select_item)
     Box(
@@ -254,14 +282,20 @@ private fun MediaTile(
                     true
                 }
             }
-            .clickable { if (selectedKeys.isEmpty()) onOpen(item) else onSelect(item) },
+            .clickable { if (selectedKeys.isEmpty()) onOpen(item, thumbnail.value) else onSelect(item) },
     ) {
+        val onImageReady = galleryImageReady()
         AsyncImage(
             model = rememberMediaImageModel(item, thumbnail = true),
-            onSuccess = galleryImageReady(),
+            onSuccess = {
+                thumbnail.value = it.result.memoryCacheKey
+                onImageReady?.invoke(it)
+                onThumbnailReady?.invoke(item.key)
+            },
+            onError = { onThumbnailReady?.invoke(item.key) },
             contentDescription = item.displayName,
             contentScale = ContentScale.Crop,
-            modifier = Modifier.fillMaxSize().background(GalleryPalette.surfaceContainerHigh),
+            modifier = Modifier.fillMaxSize().background(GalleryTheme.colors.surfaceContainerHigh),
         )
         if (item.isVideo) {
             Box(
@@ -277,7 +311,7 @@ private fun MediaTile(
             }
         }
         if (isSelected) {
-            val colors = GalleryPalette
+            val colors = GalleryTheme.colors
             Box(
                 Modifier.matchParentSize()
                     .background(colors.surface.copy(alpha = 0.20f))

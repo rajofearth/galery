@@ -1,6 +1,6 @@
 package rs.rajofearth.galery.ui
 
-import rs.rajofearth.galery.ui.theme.GalleryPalette
+import rs.rajofearth.galery.ui.theme.GalleryTheme
 import android.text.format.DateFormat
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.fadeIn
@@ -193,7 +193,7 @@ private fun PeriodCover(period: TimelinePeriod, label: String, yearCover: Boolea
     val shape = GalleryDesign.cover
     Box(
         Modifier.fillMaxWidth().aspectRatio(if (yearCover) 1.10f else 1.55f)
-            .clip(shape).background(GalleryPalette.surfaceContainer)
+            .clip(shape).background(GalleryTheme.colors.surfaceContainer)
             .clickable(role = Role.Button, onClick = onClick),
     ) {
         AsyncImage(

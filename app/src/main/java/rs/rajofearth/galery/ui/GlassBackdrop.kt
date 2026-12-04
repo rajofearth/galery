@@ -40,12 +40,13 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import kotlin.math.roundToInt
+import rs.rajofearth.galery.ui.theme.GalleryTheme
 
 private const val SAMPLE_EDGE_PX = 96
 private const val SAMPLE_INTERVAL_MS = 96L
 private const val SAMPLE_BLUR_RADIUS = 3
 
-internal class GlassBackdrop(internal val source: GraphicsLayer) {
+internal class GlassBackdrop(internal val source: GraphicsLayer, val enabled: Boolean) {
     internal var sourceOrigin = Offset.Unspecified
     internal val updates = Channel<Unit>(Channel.CONFLATED)
 
@@ -65,7 +66,8 @@ internal data class GlassFrame(val bitmap: ImageBitmap, val origin: Offset, val 
 internal fun rememberGlassBackdrop(enabled: Boolean = true): GlassBackdrop {
     val source = rememberGraphicsLayer()
     val sample = rememberGraphicsLayer()
-    val backdrop = remember(source) { GlassBackdrop(source) }
+    val background = GalleryTheme.colors.background
+    val backdrop = remember(source, enabled, background) { GlassBackdrop(source, enabled) }
     val density = LocalDensity.current
     val direction = LocalLayoutDirection.current
     LaunchedEffect(backdrop, sample, enabled, density, direction) {
@@ -82,7 +84,7 @@ internal fun rememberGlassBackdrop(enabled: Boolean = true): GlassBackdrop {
                     (size.height * scale).roundToInt().coerceAtLeast(1),
                 )
                 sample.record(density, direction, small) {
-                    drawRect(Color.Black)
+                    drawRect(background)
                     scale(small.width.toFloat() / size.width, small.height.toFloat() / size.height, Offset.Zero) {
                         drawLayer(source)
                     }
@@ -137,6 +139,7 @@ internal fun Modifier.glassBackdrop(
 
 @Composable
 internal fun Modifier.sampledGlass(shape: Shape, tint: Color, frameAtDraw: () -> GlassFrame?): Modifier {
+    val sampleOpacity = if (GalleryTheme.colors.light) 0.18f else 1f - GalleryDesign.glassTint
     var origin by remember { mutableStateOf(Offset.Unspecified) }
     return clip(shape)
         .onGloballyPositioned { origin = it.positionOnScreen() }
@@ -150,7 +153,7 @@ internal fun Modifier.sampledGlass(shape: Shape, tint: Color, frameAtDraw: () ->
                     dstOffset = IntOffset(offset.x.roundToInt(), offset.y.roundToInt()),
                     dstSize = frame.size,
                     filterQuality = FilterQuality.Low,
-                    alpha = 1f - GalleryDesign.glassTint,
+                    alpha = sampleOpacity,
                 )
             }
             drawContent()

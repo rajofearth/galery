@@ -22,7 +22,7 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import rs.rajofearth.galery.ui.theme.GalleryIcon
-import rs.rajofearth.galery.ui.theme.GalleryPalette
+import rs.rajofearth.galery.ui.theme.GalleryTheme
 import rs.rajofearth.galery.ui.theme.GalleryTypography
 import rs.rajofearth.galery.ui.theme.GalleryText
 import androidx.compose.runtime.Composable
@@ -72,7 +72,7 @@ internal fun Modifier.galleryPill(
     shape: Shape = CircleShape,
     backdrop: GlassBackdrop? = LocalGalleryGlass.current,
 ): Modifier {
-    val tint = GalleryPalette.surfaceContainer
+    val tint = GalleryTheme.colors.surfaceContainer
     return if (backdrop == null) {
         clip(shape).background(tint)
     } else {
@@ -95,7 +95,7 @@ internal fun Modifier.galleryEntrance(destination: Any): Modifier {
 private fun Modifier.galleryPressMotion(interaction: MutableInteractionSource): Modifier {
     val pressed by interaction.collectIsPressedAsState()
     val scale by animateFloatAsState(
-        if (pressed) 0.90f else 1f,
+        if (pressed) 0.97f else 1f,
         GalleryDesign.spatial(),
         label = "Control press",
     )
@@ -112,7 +112,7 @@ internal fun GalleryIconButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     size: Dp = GalleryDesign.target,
-    tint: Color = GalleryPalette.onSurface,
+    tint: Color = GalleryTheme.colors.onSurface,
 ) {
     val interaction = remember { MutableInteractionSource() }
     Box(
@@ -137,7 +137,7 @@ internal fun GalleryPillAction(
     onClick: () -> Unit,
 ) {
     val interaction = remember { MutableInteractionSource() }
-    val colors = GalleryPalette
+    val colors = GalleryTheme.colors
     val fill = when {
         !enabled -> Modifier.clip(CircleShape).background(colors.surfaceContainerHighest)
         primary -> Modifier.clip(CircleShape).background(colors.primary)
@@ -178,7 +178,7 @@ internal fun GallerySegment(
     horizontalPadding: Dp = GalleryDesign.inset,
     showIndicator: Boolean = true,
 ) {
-    val colors = GalleryPalette
+    val colors = GalleryTheme.colors
     val interaction = remember { MutableInteractionSource() }
     val fill by animateColorAsState(
         if (selected && showIndicator) colors.surfaceContainerHighest else Color.Transparent,
@@ -213,6 +213,7 @@ internal fun GalleryTabs(
     onSelect: (Int) -> Unit,
     horizontalPadding: Dp = GalleryDesign.inset,
 ) {
+    val indicatorColor = GalleryTheme.colors.surfaceContainerHighest
     val indicator by animateFloatAsState(
         selectedIndex.toFloat(),
         GalleryDesign.effects(),
@@ -227,7 +228,7 @@ internal fun GalleryTabs(
                 val segmentWidth = size.width / labels.size
                 val slot = if (layoutDirection == LayoutDirection.Ltr) indicator else labels.lastIndex - indicator
                 drawRoundRect(
-                    color = GalleryPalette.surfaceContainerHighest,
+                    color = indicatorColor,
                     topLeft = Offset(segmentWidth * slot, 0f),
                     size = Size(segmentWidth, size.height),
                     cornerRadius = CornerRadius(size.height / 2),

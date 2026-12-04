@@ -7,21 +7,23 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
+import androidx.activity.compose.LocalActivity
+import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
 import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
-import rs.rajofearth.galery.ui.theme.GalleryPalette
+import rs.rajofearth.galery.ui.theme.GalleryTheme
 import androidx.compose.runtime.Composable
-import androidx.compose.animation.core.spring
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -39,11 +41,14 @@ import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalView
 import androidx.core.content.ContextCompat
 import androidx.core.content.edit
+import androidx.core.view.WindowCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.findViewTreeLifecycleOwner
+import coil3.memory.MemoryCache
 import java.io.IOException
 import rs.rajofearth.galery.data.GaleryPreferences
+import rs.rajofearth.galery.data.GalleryAppearance
 import rs.rajofearth.galery.data.MediaItem
 import rs.rajofearth.galery.data.MediaLayout
 import rs.rajofearth.galery.data.MediaSort
@@ -52,9 +57,33 @@ import rs.rajofearth.galery.data.MediaStoreMediaRepository
 import rs.rajofearth.galery.data.filteredBy
 import rs.rajofearth.galery.data.sortedBy
 import rs.rajofearth.galery.data.toAlbums
+import rs.rajofearth.galery.ui.theme.LocalGalleryPalette
 
 @Composable
-fun GaleryApp() {
+internal fun GaleryApp(prefs: GaleryPreferences) {
+    var appearance by remember(prefs) { mutableStateOf(prefs.appearance) }
+    val palette = if (appearance.usesLightPalette(isSystemInDarkTheme())) GalleryTheme.light else GalleryTheme.dark
+    CompositionLocalProvider(LocalGalleryPalette provides palette) {
+        GaleryContent(prefs, appearance) {
+            prefs.appearance = it
+            appearance = it
+        }
+    }
+}
+
+@Composable
+internal fun GallerySystemBars(light: Boolean) {
+    val window = LocalActivity.current?.window ?: return
+    SideEffect {
+        WindowCompat.getInsetsController(window, window.decorView).apply {
+            isAppearanceLightStatusBars = light
+            isAppearanceLightNavigationBars = light
+        }
+    }
+}
+
+@Composable
+private fun GaleryContent(prefs: GaleryPreferences, appearance: GalleryAppearance, onAppearance: (GalleryAppearance) -> Unit) {
     val context = LocalContext.current
     val lifecycle = LocalView.current.findViewTreeLifecycleOwner()?.lifecycle
     var foreground by remember(lifecycle) {
@@ -101,6 +130,7 @@ fun GaleryApp() {
     }
 
     val accessState = MediaAccessDecision.forResult(accessGranted, askedBefore)
+    if (!accessGranted) GallerySystemBars(GalleryTheme.colors.light)
     LaunchedEffect(accessState) {
         if (accessState == MediaAccessState.RequestFirstTime) askForAccess()
     }
@@ -117,23 +147,34 @@ fun GaleryApp() {
             )
         },
     ) {
-        GaleryLibrary(refresh, updates, foreground, onRefresh = { refresh++ })
+        GaleryLibrary(prefs, appearance, onAppearance, refresh, updates, foreground, onRefresh = { refresh++ })
     }
 }
 
 private const val TRASH_ROUTE = "<trash>"
 
-private data class ViewerSession(val items: List<MediaItem>, val initialIndex: Int) {
+private data class ViewerSession(
+    val items: List<MediaItem>,
+    val initialIndex: Int,
+    val thumbnail: MemoryCache.Key?,
+) {
     val initialItem: MediaItem get() = items[initialIndex]
 }
 
 @Composable
-private fun GaleryLibrary(refresh: Int, updates: GalleryUpdates, foreground: Boolean, onRefresh: () -> Unit) {
+private fun GaleryLibrary(
+    prefs: GaleryPreferences,
+    appearance: GalleryAppearance,
+    onAppearance: (GalleryAppearance) -> Unit,
+    refresh: Int,
+    updates: GalleryUpdates,
+    foreground: Boolean,
+    onRefresh: () -> Unit,
+) {
     val context = LocalContext.current
     val repository = remember(context) { MediaStoreMediaRepository(context.applicationContext) }
     val focusManager = LocalFocusManager.current
     val keyboard = LocalSoftwareKeyboardController.current
-    val prefs = remember(context) { GaleryPreferences(context.applicationContext) }
     var layout by remember(prefs) { mutableStateOf(prefs.layout) }
     var sort by remember(prefs) { mutableStateOf(prefs.sort) }
     var photoFilter by rememberSaveable { mutableStateOf(PhotoFilter.All) }
@@ -153,6 +194,7 @@ private fun GaleryLibrary(refresh: Int, updates: GalleryUpdates, foreground: Boo
     var viewer by remember { mutableStateOf<ViewerSession?>(null) }
     var viewerItem by remember { mutableStateOf<MediaItem?>(null) }
     var closeRequested by remember { mutableStateOf(false) }
+    GallerySystemBars(GalleryTheme.colors.light && viewer == null)
     val visibility = remember { MutableTransitionState(false) }
     val scrollStates = rememberSaveableStateHolder()
     val albumScroll = rememberLazyGridState()
@@ -232,7 +274,15 @@ private fun GaleryLibrary(refresh: Int, updates: GalleryUpdates, foreground: Boo
         searchFilter = PhotoFilter.All
     }
 
-    val backdrop = rememberGlassBackdrop(enabled = visibleItems.isNotEmpty() && viewer == null)
+    val reporter = (LocalActivity.current as? ComponentActivity)?.fullyDrawnReporter
+    var viewportReady by remember(reporter) { mutableStateOf(reporter?.isFullyDrawnReported != false) }
+    DisposableEffect(reporter) {
+        reporter?.addOnReportDrawnListener { viewportReady = true }
+        onDispose {}
+    }
+    val backdrop = rememberGlassBackdrop(
+        enabled = visibleItems.isNotEmpty() && viewer == null && !settingsOpen && (viewportReady || !photosRoot),
+    )
     val viewerGlass = remember { mutableStateOf<(() -> GlassFrame?)?>(null) }
     GalleryUpdateHost(
         updates, foreground, canOffer = viewer == null && selectedVisibleKeys.isEmpty() && !searching,
@@ -286,7 +336,7 @@ private fun GaleryLibrary(refresh: Int, updates: GalleryUpdates, foreground: Boo
     }
 
     if (settingsOpen) {
-        GallerySettings(updates) { settingsOpen = false }
+        GallerySettings(updates, appearance, onAppearance) { settingsOpen = false }
         return
     }
 
@@ -390,13 +440,13 @@ private fun GaleryLibrary(refresh: Int, updates: GalleryUpdates, foreground: Boo
                         selectedKeys = selectedVisibleKeys,
                         mediaKeys = { visibleItems.map { it.key } },
                         onRangeSelectionChange = { if (viewer == null) selectedKeys = it },
-                        onOpen = { item ->
+                        onOpen = { item, thumbnail ->
                             if (viewer == null) {
                                 val index = visibleItems.indexOfFirst { it.key == item.key }
                                 if (index >= 0) {
                                     focusManager.clearFocus()
                                     keyboard?.hide()
-                                    viewer = ViewerSession(visibleItems, index)
+                                    viewer = ViewerSession(visibleItems, index, thumbnail)
                                     viewerItem = item
                                     visibility.targetState = true
                                 }
@@ -413,6 +463,7 @@ private fun GaleryLibrary(refresh: Int, updates: GalleryUpdates, foreground: Boo
                         },
                         modifier = modifier,
                         contentPadding = contentPadding,
+                        reportStartup = photosRoot && !viewportReady,
                     )
                 }
             }
@@ -420,27 +471,30 @@ private fun GaleryLibrary(refresh: Int, updates: GalleryUpdates, foreground: Boo
             val effects = GalleryDesign.effects<Float>()
             AnimatedVisibility(
                 visibleState = visibility,
-                enter = fadeIn(effects) + scaleIn(GalleryDesign.spatial(), initialScale = 0.96f),
-                exit = fadeOut(effects) + scaleOut(GalleryDesign.spatial(), targetScale = 0.98f),
+                enter = fadeIn(effects),
+                exit = fadeOut(effects),
                 label = "Viewer",
             ) {
                 val session = viewer ?: return@AnimatedVisibility
-                MediaViewer(
-                    items = session.items,
-                    initialIndex = session.initialIndex,
-                    onDismiss = { closeRequested = true },
-                    visible = visibility.targetState,
-                    onPageChanged = { viewerItem = it },
-                    onGlassSource = { viewerGlass.value = it },
-                    isFavorite = viewerItem?.key in favoriteKeys,
-                    onToggleFavorite = if (trashOpen) null else ({
-                        viewerItem?.let { favoriteKeys = prefs.toggleFavorite(it.key) }
-                    }),
-                    onShare = { actions.share(listOf(it)) },
-                    onTrash = if (trashOpen || !actions.canTrash) null else ({ actions.trash(listOf(it)) }),
-                    onRestore = if (trashOpen) ({ actions.restore(listOf(it)); closeRequested = true }) else null,
-                    onDetails = { actions.details(listOf(it), favoriteKeys) },
-                )
+                CompositionLocalProvider(LocalGalleryPalette provides GalleryTheme.dark) {
+                    MediaViewer(
+                        items = session.items,
+                        initialIndex = session.initialIndex,
+                        initialThumbnail = session.thumbnail,
+                        onDismiss = { closeRequested = true },
+                        visible = visibility.targetState,
+                        onPageChanged = { viewerItem = it },
+                        onGlassSource = { viewerGlass.value = it },
+                        isFavorite = viewerItem?.key in favoriteKeys,
+                        onToggleFavorite = if (trashOpen) null else ({
+                            viewerItem?.let { favoriteKeys = prefs.toggleFavorite(it.key) }
+                        }),
+                        onShare = { actions.share(listOf(it)) },
+                        onTrash = if (trashOpen || !actions.canTrash) null else ({ actions.trash(listOf(it)) }),
+                        onRestore = if (trashOpen) ({ actions.restore(listOf(it)); closeRequested = true }) else null,
+                        onDetails = { actions.details(listOf(it), favoriteKeys) },
+                    )
+                }
             }
         }
     }

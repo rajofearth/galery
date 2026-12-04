@@ -20,7 +20,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.PhotoLibrary
 import rs.rajofearth.galery.ui.theme.GalleryIcon
-import rs.rajofearth.galery.ui.theme.GalleryPalette
+import rs.rajofearth.galery.ui.theme.GalleryTheme
 import rs.rajofearth.galery.ui.theme.GalleryTypography
 import rs.rajofearth.galery.ui.theme.GalleryText
 import androidx.compose.runtime.Composable
@@ -59,7 +59,7 @@ private fun MediaAccessScreen(
     onOpenSettings: () -> Unit,
 ) {
     Column(
-        modifier = Modifier.fillMaxSize().background(GalleryPalette.surface)
+        modifier = Modifier.fillMaxSize().background(GalleryTheme.colors.surface)
             .safeDrawingPadding().padding(horizontal = 24.dp)
             .verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.Center,
@@ -70,28 +70,28 @@ private fun MediaAccessScreen(
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Box(
-                Modifier.size(64.dp).background(GalleryPalette.surfaceContainer, CircleShape),
+                Modifier.size(64.dp).background(GalleryTheme.colors.surfaceContainer, CircleShape),
                 contentAlignment = Alignment.Center,
             ) {
                 GalleryIcon(
                     imageVector = Icons.Outlined.PhotoLibrary,
                     contentDescription = null,
                     modifier = Modifier.size(28.dp),
-                    tint = GalleryPalette.onSurfaceVariant,
+                    tint = GalleryTheme.colors.onSurfaceVariant,
                 )
             }
             Spacer(Modifier.height(16.dp))
             GalleryText(
                 text = stringResource(R.string.media_access_title),
                 style = GalleryTypography.headlineSmall,
-                color = GalleryPalette.onSurface,
+                color = GalleryTheme.colors.onSurface,
                 textAlign = TextAlign.Center,
             )
             Spacer(Modifier.height(8.dp))
             GalleryText(
                 text = stringResource(R.string.media_access_explanation),
                 style = GalleryTypography.bodyMedium,
-                color = GalleryPalette.onSurfaceVariant,
+                color = GalleryTheme.colors.onSurfaceVariant,
                 textAlign = TextAlign.Center,
             )
             Spacer(Modifier.height(24.dp))
@@ -109,7 +109,7 @@ private fun MediaAccessScreen(
             ) {
                 GalleryText(
                     stringResource(R.string.media_access_open_settings),
-                    color = GalleryPalette.onSurfaceVariant,
+                    color = GalleryTheme.colors.onSurfaceVariant,
                     style = GalleryTypography.labelLarge,
                 )
             }

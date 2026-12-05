@@ -9,6 +9,7 @@ Galery owns the palette, type, shapes, glass, and motion for Photos, Albums, Sea
 - Keep the light and dark palettes and type in `ui/theme/Theme.kt`. Settings can follow the device theme or choose light or dark. Keep the Viewer dark so its chrome stays legible over media. Use `GalleryDesign.kt` for shared shapes, control sizing, press motion, and springs.
 - Apply sampled glass through `GlassBackdrop.kt`. Position samples in screen coordinates so the same material works in the main window, menus, and sheets.
 - Use the floating dock in compact windows and the side rail in wide windows. Keep chrome inside system insets and let media draw behind it.
+- In light mode, use a solid browser header and fill only the system navigation inset beneath the floating dock. Use a single glass surface and an accent underline for tabs.
 - Tap a photo or video to show or hide Viewer controls. Use the dedicated play button to start or pause video.
 - Ship the charcoal photo-frame mark as an adaptive vector with a legacy vector fallback. Keep the universal signed APK under 2,000,000 bytes.
 

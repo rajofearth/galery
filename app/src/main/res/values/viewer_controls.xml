@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="viewer_slideshow_start">Start slideshow</string>
+    <string name="viewer_slideshow_pause">Pause slideshow</string>
     <string name="viewer_hide_controls">Hide controls</string>
     <string name="viewer_show_controls">Show controls</string>
 </resources>

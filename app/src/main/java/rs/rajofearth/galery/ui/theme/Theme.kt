@@ -5,7 +5,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
-import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
@@ -61,7 +61,7 @@ internal object GalleryTheme {
         surfaceContainerHigh = Color(0xFFDFE6EE),
         surfaceContainerHighest = Color(0xFFD6E0EA),
         onSurface = Color(0xFF141B23),
-        onSurfaceVariant = Color(0xFF4B5865),
+        onSurfaceVariant = Color(0xFF344252),
         outlineVariant = Color(0xFFCCD5DF),
         error = Color(0xFF9E322D),
         light = true,
@@ -71,7 +71,7 @@ internal object GalleryTheme {
         @Composable get() = LocalGalleryPalette.current
 }
 
-internal val LocalGalleryPalette = compositionLocalOf { GalleryTheme.dark }
+internal val LocalGalleryPalette = staticCompositionLocalOf { GalleryTheme.dark }
 
 internal object GalleryTypography {
     val headlineMedium = TextStyle(fontSize = 28.sp, lineHeight = 36.sp, fontWeight = FontWeight.Bold)

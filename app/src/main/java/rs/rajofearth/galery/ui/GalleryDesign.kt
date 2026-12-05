@@ -58,7 +58,6 @@ internal object GalleryDesign {
     val tileCover = RoundedCornerShape(12.dp)
     val panel = RoundedCornerShape(20.dp)
     val sheet = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
-    const val glassTint = 0.60f
     const val viewerTintOpacity = 0.68f
 
     fun <T> spatial(): SpringSpec<T> = spring(dampingRatio = 0.9f, stiffness = 460f)
@@ -113,18 +112,24 @@ internal fun GalleryIconButton(
     modifier: Modifier = Modifier,
     size: Dp = GalleryDesign.target,
     tint: Color = GalleryTheme.colors.onSurface,
+    enabled: Boolean = true,
 ) {
     val interaction = remember { MutableInteractionSource() }
     Box(
         modifier.size(size).clip(CircleShape).clickable(
             interactionSource = interaction,
             indication = LocalIndication.current,
+            enabled = enabled,
             role = Role.Button,
             onClick = onClick,
         ),
         contentAlignment = Alignment.Center,
     ) {
-        GalleryIcon(icon, contentDescription = label, modifier = Modifier.size(GalleryDesign.icon).galleryPressMotion(interaction), tint = tint)
+        GalleryIcon(
+            icon, contentDescription = label,
+            modifier = Modifier.size(GalleryDesign.icon).galleryPressMotion(interaction),
+            tint = if (enabled) tint else tint.copy(alpha = tint.alpha * 0.45f),
+        )
     }
 }
 
@@ -177,6 +182,7 @@ internal fun GallerySegment(
     modifier: Modifier = Modifier,
     horizontalPadding: Dp = GalleryDesign.inset,
     showIndicator: Boolean = true,
+    enabled: Boolean = true,
 ) {
     val colors = GalleryTheme.colors
     val interaction = remember { MutableInteractionSource() }
@@ -196,6 +202,7 @@ internal fun GallerySegment(
                 selected,
                 interactionSource = interaction,
                 indication = LocalIndication.current,
+                enabled = enabled,
                 role = Role.Tab,
                 onClick = onClick,
             )
@@ -212,27 +219,31 @@ internal fun GalleryTabs(
     selectedIndex: Int,
     onSelect: (Int) -> Unit,
     horizontalPadding: Dp = GalleryDesign.inset,
+    modifier: Modifier = Modifier,
 ) {
-    val indicatorColor = GalleryTheme.colors.surfaceContainerHighest
+    val colors = GalleryTheme.colors
+    val indicatorColor = if (colors.light) colors.primary else colors.surfaceContainerHighest
     val indicator by animateFloatAsState(
         selectedIndex.toFloat(),
         GalleryDesign.effects(),
         label = "Tab indicator",
     )
     Row(
-        Modifier.galleryPill()
+        modifier.galleryPill(shape = if (colors.light) GalleryDesign.cover else CircleShape)
             .selectableGroup()
             .width(IntrinsicSize.Max)
             .padding(4.dp)
             .drawBehind {
                 val segmentWidth = size.width / labels.size
                 val slot = if (layoutDirection == LayoutDirection.Ltr) indicator else labels.lastIndex - indicator
-                drawRoundRect(
-                    color = indicatorColor,
-                    topLeft = Offset(segmentWidth * slot, 0f),
-                    size = Size(segmentWidth, size.height),
-                    cornerRadius = CornerRadius(size.height / 2),
-                )
+                if (colors.light) {
+                    val line = Size(20.dp.toPx().coerceAtMost(segmentWidth), 2.dp.toPx())
+                    drawRoundRect(indicatorColor, Offset(segmentWidth * (slot + 0.5f) - line.width / 2, size.height - line.height), line,
+                        cornerRadius = CornerRadius(line.height / 2))
+                } else {
+                    drawRoundRect(indicatorColor, Offset(segmentWidth * slot, 0f), Size(segmentWidth, size.height),
+                        cornerRadius = CornerRadius(size.height / 2))
+                }
             },
         verticalAlignment = Alignment.CenterVertically,
     ) {

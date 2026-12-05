@@ -17,8 +17,6 @@ Items explicitly left out of v1. Add to this only when the decision is made to d
 ## Media actions
 
 - Set as wallpaper.
-- Slideshow.
-- Edit and crop.
 
 ## Other targets
 

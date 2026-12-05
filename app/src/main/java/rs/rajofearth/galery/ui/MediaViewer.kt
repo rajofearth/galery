@@ -14,6 +14,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.*
+import androidx.compose.foundation.interaction.collectIsDraggedAsState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -51,6 +52,7 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionOnScreen
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onClick
@@ -68,6 +70,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.media3.common.MediaItem as PlayerMediaItem
 import androidx.media3.common.Player
 import androidx.media3.common.VideoSize
@@ -90,6 +93,7 @@ internal fun MediaViewer(
     initialThumbnail: MemoryCache.Key? = null,
     onDismiss: () -> Unit,
     visible: Boolean,
+    entrySettled: Boolean,
     onGlassSource: ((() -> GlassFrame?)?) -> Unit = {},
     onPageChanged: (MediaItem) -> Unit = {},
     isFavorite: Boolean = false,
@@ -98,17 +102,48 @@ internal fun MediaViewer(
     onRestore: ((MediaItem) -> Unit)? = null,
     onDetails: (MediaItem) -> Unit,
     onTrash: ((MediaItem) -> Unit)? = null,
+    onEdit: ((MediaItem) -> Unit)? = null,
 ) {
     if (items.isEmpty()) return
-    BackHandler(enabled = visible, onBack = onDismiss)
+    var slideshow by remember { mutableStateOf(false) }
+    BackHandler(enabled = visible) {
+        if (slideshow) slideshow = false else onDismiss()
+    }
     val pager = rememberPagerState(initialIndex.coerceIn(items.indices), pageCount = { items.size })
     val pageIndex = pager.settledPage.coerceIn(items.indices)
     val currentItem = items[pageIndex]
     val scope = rememberCoroutineScope()
+    val hasSlideshow = remember(items) { items.asSequence().filterNot { it.isVideo }.take(2).count() == 2 }
+    val dragging by pager.interactionSource.collectIsDraggedAsState()
+    val view = LocalView.current
+    DisposableEffect(view, slideshow) {
+        if (!slideshow) return@DisposableEffect onDispose {}
+        val previous = view.keepScreenOn
+        view.keepScreenOn = true
+        onDispose { view.keepScreenOn = previous }
+    }
+    LifecycleEventEffect(Lifecycle.Event.ON_PAUSE) { slideshow = false }
+    LaunchedEffect(visible, dragging) {
+        if (!visible || dragging) slideshow = false
+    }
+    LaunchedEffect(slideshow, visible, dragging, pageIndex) {
+        if (slideshow && visible && !dragging) {
+            delay(3_000)
+            val next = ((pageIndex + 1)..items.lastIndex).firstOrNull { !items[it].isVideo }
+                ?: items.indexOfFirst { !it.isVideo }
+            if (next == pageIndex + 1) {
+                pager.animateScrollToPage(next, animationSpec = GalleryDesign.spatial())
+            } else {
+                pager.scrollToPage(next)
+            }
+        }
+    }
     var showViewerChrome by remember { mutableStateOf(true) }
-    val backdrop = rememberGlassBackdrop(enabled = visible && showViewerChrome && !currentItem.isVideo)
+    val backdrop = rememberGlassBackdrop(enabled = visible && entrySettled && showViewerChrome && !currentItem.isVideo)
     val videoBackdrop = remember(currentItem.key) { mutableStateOf<GlassFrame?>(null) }
-    val toggleChrome: () -> Unit = { showViewerChrome = !showViewerChrome }
+    val toggleChrome: () -> Unit = {
+        if (slideshow) slideshow = false else showViewerChrome = !showViewerChrome
+    }
     val chromeAction = stringResource(if (showViewerChrome) R.string.viewer_hide_controls else R.string.viewer_show_controls)
     val mediaFrame: () -> GlassFrame? = remember(backdrop, videoBackdrop, currentItem.isVideo) {
         if (currentItem.isVideo) ({ videoBackdrop.value }) else ({ backdrop.frame })
@@ -137,7 +172,7 @@ internal fun MediaViewer(
             ),
             key = { items[it].key },
             userScrollEnabled = visible,
-            beyondViewportPageCount = 1,
+            beyondViewportPageCount = if (entrySettled) 1 else 0,
         ) { page ->
             val item = items[page]
             val selected = pager.settledPage == page
@@ -156,11 +191,17 @@ internal fun MediaViewer(
                     item, onDismiss, chromeAction,
                     thumbnail = initialThumbnail.takeIf { page == initialIndex },
                     onTap = toggleChrome,
+                    onTransform = { slideshow = false },
                 )
             }
         }
         AnimatedVisibility(showViewerChrome, enter = fadeIn(GalleryDesign.effects()), exit = fadeOut(GalleryDesign.effects())) {
-            ViewerHeader(currentItem, onDismiss, mediaFrame)
+            ViewerHeader(
+                currentItem, onDismiss, mediaFrame, slideshow,
+                onSlideshow = if (onEdit != null && hasSlideshow && !currentItem.isVideo) {
+                    { slideshow = !slideshow }
+                } else null,
+            )
         }
         AnimatedVisibility(
             visible = showViewerChrome,
@@ -176,6 +217,7 @@ internal fun MediaViewer(
         ) {
             if (!currentItem.isVideo && items.size > 1) {
                 PhotoFilmstrip(items, pageIndex) { index ->
+                    slideshow = false
                     scope.launch { pager.animateScrollToPage(index, animationSpec = GalleryDesign.spatial()) }
                 }
             }
@@ -192,8 +234,17 @@ internal fun MediaViewer(
                     shareIcon, shareLabel, { if (onRestore == null) onShare(currentItem) else onRestore(currentItem) },
                     Modifier.sampledGlass(CircleShape, tint, mediaFrame),
                 )
-                if (onToggleFavorite != null || onTrash != null) {
+                val editPhoto = onEdit?.takeUnless { currentItem.isVideo }
+                if (onToggleFavorite != null || onTrash != null || editPhoto != null) {
                     Row(Modifier.sampledGlass(CircleShape, tint, mediaFrame).padding(horizontal = 4.dp)) {
+                        if (editPhoto != null) {
+                            GalleryIconButton(
+                                Icons.Filled.Edit, stringResource(R.string.photo_edit), {
+                                    slideshow = false
+                                    editPhoto(currentItem)
+                                },
+                            )
+                        }
                         if (onToggleFavorite != null) {
                             GalleryIconButton(
                                 if (isFavorite) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder,
@@ -224,6 +275,8 @@ private fun ViewerHeader(
     item: MediaItem,
     onDismiss: () -> Unit,
     frame: () -> GlassFrame?,
+    slideshow: Boolean,
+    onSlideshow: (() -> Unit)?,
 ) {
     val colors = GalleryTheme.colors
     val tint = colors.surfaceContainer.copy(alpha = GalleryDesign.viewerTintOpacity)
@@ -251,6 +304,15 @@ private fun ViewerHeader(
             } else {
                 GalleryText(item.displayName, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
+        }
+        if (onSlideshow != null) {
+            GalleryIconButton(
+                if (slideshow) Icons.Filled.Pause else Icons.Filled.Slideshow,
+                stringResource(if (slideshow) R.string.viewer_slideshow_pause else R.string.viewer_slideshow_start),
+                onSlideshow,
+                Modifier.sampledGlass(CircleShape, tint, frame).semantics { selected = slideshow },
+                size = GalleryDesign.button,
+            )
         }
     }
 }
@@ -536,12 +598,14 @@ private fun ViewerPhoto(
     chromeAction: String,
     thumbnail: MemoryCache.Key?,
     onTap: () -> Unit,
+    onTransform: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     var zoom by remember(item.key) { mutableStateOf(ViewerZoomState()) }
     val backdrop = LocalGalleryGlass.current
     val dismiss by rememberUpdatedState(onDismiss)
     val toggleChrome by rememberUpdatedState(onTap)
+    val transform by rememberUpdatedState(onTransform)
     val dragY by animateFloatAsState(zoom.dismissY,
         animationSpec = if (zoom.dismissY == 0f) GalleryDesign.spatial() else snap(),
         label = "Photo drag")
@@ -551,10 +615,14 @@ private fun ViewerPhoto(
             .semantics { onClick(chromeAction) { toggleChrome(); true } }
             .pointerInput(item.key) {
                 fun bounded(value: ViewerZoomState) = value.boundPan(size.width, size.height, item.aspectRatio)
-                handlePhotoGestures({ zoom }, { zoom = bounded(it) }, { dismiss() })
+                handlePhotoGestures({ zoom }, {
+                    transform()
+                    zoom = bounded(it)
+                }, { dismiss() })
             }
             .pointerInput(item.key) {
                 detectTapGestures(onTap = { toggleChrome() }, onDoubleTap = { tap ->
+                    transform()
                     val next = zoom.toggleDoubleTap()
                     val delta = Offset(size.width / 2f, size.height / 2f) - tap
                     zoom = if (next.scale > 1f) next.panBy(delta.x * (next.scale - 1), delta.y * (next.scale - 1))

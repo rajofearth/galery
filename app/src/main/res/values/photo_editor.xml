@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="photo_edit">Edit photo</string>
+    <string name="photo_edit_close">Close editor</string>
+    <string name="photo_edit_save">Save copy</string>
+    <string name="photo_edit_saving">Saving…</string>
+    <string name="photo_edit_saved">Photo copy saved</string>
+    <string name="photo_edit_save_failed">Couldn’t save the copy. Try again.</string>
+    <string name="photo_edit_loading">Opening photo…</string>
+    <string name="photo_edit_load_failed">Couldn’t open this photo</string>
+    <string name="photo_edit_gesture_hint">Drag to position · Pinch to zoom</string>
+    <string name="photo_edit_free">Free</string>
+    <string name="photo_edit_original">Original</string>
+    <string name="photo_edit_free_ratio">Aspect ratio</string>
+    <string name="photo_edit_rotate">Rotate right</string>
+    <string name="photo_edit_flip">Flip horizontally</string>
+    <string name="photo_edit_straighten">Straighten</string>
+    <string name="photo_edit_angle">%1$d°</string>
+    <string name="photo_edit_reset">Reset</string>
+    <string name="photo_edit_discard_title">Discard your edits?</string>
+    <string name="photo_edit_keep">Keep editing</string>
+    <string name="photo_edit_discard">Discard</string>
+</resources>

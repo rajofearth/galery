@@ -7,12 +7,15 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
+import android.widget.Toast
 import androidx.activity.compose.LocalActivity
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -39,6 +42,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.core.content.ContextCompat
 import androidx.core.content.edit
 import androidx.core.view.WindowCompat
@@ -46,6 +50,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.findViewTreeLifecycleOwner
 import coil3.memory.MemoryCache
+import rs.rajofearth.galery.R
 import java.io.IOException
 import rs.rajofearth.galery.data.GaleryPreferences
 import rs.rajofearth.galery.data.GalleryAppearance
@@ -193,8 +198,11 @@ private fun GaleryLibrary(
     var selectedKeys by remember { mutableStateOf(emptySet<String>()) }
     var viewer by remember { mutableStateOf<ViewerSession?>(null) }
     var viewerItem by remember { mutableStateOf<MediaItem?>(null) }
+    var editorSource by rememberSaveable { mutableStateOf<Uri?>(null) }
+    var editorName by rememberSaveable { mutableStateOf("") }
+    var editorOpened by remember { mutableStateOf(editorSource != null) }
     var closeRequested by remember { mutableStateOf(false) }
-    GallerySystemBars(GalleryTheme.colors.light && viewer == null)
+    GallerySystemBars(GalleryTheme.colors.light && viewer == null && editorSource == null)
     val visibility = remember { MutableTransitionState(false) }
     val scrollStates = rememberSaveableStateHolder()
     val albumScroll = rememberLazyGridState()
@@ -281,11 +289,12 @@ private fun GaleryLibrary(
         onDispose {}
     }
     val backdrop = rememberGlassBackdrop(
-        enabled = visibleItems.isNotEmpty() && viewer == null && !settingsOpen && (viewportReady || !photosRoot),
+        enabled = visibleItems.isNotEmpty() && viewer == null && editorSource == null &&
+            !settingsOpen && (viewportReady || !photosRoot),
     )
     val viewerGlass = remember { mutableStateOf<(() -> GlassFrame?)?>(null) }
     GalleryUpdateHost(
-        updates, foreground, canOffer = viewer == null && selectedVisibleKeys.isEmpty() && !searching,
+        updates, foreground, canOffer = viewer == null && editorSource == null && selectedVisibleKeys.isEmpty() && !searching,
         frameAtDraw = if (settingsOpen) null else ({ backdrop.frame }),
     )
     val actions = rememberMediaSelectionActions(
@@ -341,7 +350,7 @@ private fun GaleryLibrary(
     }
 
     Box {
-        Box(Modifier.fillMaxSize()) {
+        Box(Modifier.fillMaxSize().then(if (editorSource != null) Modifier.clearAndSetSemantics {} else Modifier)) {
             GaleryScreen(
                 tab = tab,
                 onManageAlbum = albumActions.manage?.takeUnless { actions.isBusy },
@@ -384,6 +393,7 @@ private fun GaleryLibrary(
                     timelineJump = it.key
                 },
                 searching = searching,
+                focusSearch = viewer == null && editorSource == null,
                 onSearch = { searching = true },
                 onCloseSearch = ::closeSearch,
                 query = query,
@@ -482,7 +492,8 @@ private fun GaleryLibrary(
                         initialIndex = session.initialIndex,
                         initialThumbnail = session.thumbnail,
                         onDismiss = { closeRequested = true },
-                        visible = visibility.targetState,
+                        visible = visibility.targetState && editorSource == null,
+                        entrySettled = visibility.currentState && visibility.isIdle,
                         onPageChanged = { viewerItem = it },
                         onGlassSource = { viewerGlass.value = it },
                         isFavorite = viewerItem?.key in favoriteKeys,
@@ -493,6 +504,32 @@ private fun GaleryLibrary(
                         onTrash = if (trashOpen || !actions.canTrash) null else ({ actions.trash(listOf(it)) }),
                         onRestore = if (trashOpen) ({ actions.restore(listOf(it)); closeRequested = true }) else null,
                         onDetails = { actions.details(listOf(it), favoriteKeys) },
+                        onEdit = if (trashOpen) null else ({ item ->
+                            editorName = item.displayName
+                            editorSource = item.contentUri
+                            editorOpened = true
+                        }),
+                    )
+                }
+            }
+        }
+        if (editorOpened) AnimatedContent(
+            targetState = editorSource,
+            modifier = Modifier.fillMaxSize(),
+            transitionSpec = { fadeIn(GalleryDesign.effects()) togetherWith fadeOut(GalleryDesign.effects()) },
+            label = "Photo editor",
+        ) { source ->
+            if (source != null) {
+                CompositionLocalProvider(LocalGalleryPalette provides GalleryTheme.dark) {
+                    PhotoEditor(
+                        uri = source,
+                        name = editorName,
+                        onClose = { editorSource = null },
+                        onSaved = {
+                            editorSource = null
+                            onRefresh()
+                            Toast.makeText(context, R.string.photo_edit_saved, Toast.LENGTH_SHORT).show()
+                        },
                     )
                 }
             }

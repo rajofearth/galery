@@ -4,6 +4,7 @@ import android.os.Build
 import android.graphics.Bitmap
 import android.util.Log
 import androidx.compose.runtime.Composable
+import androidx.compose.foundation.border
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.runtime.LaunchedEffect
@@ -35,6 +36,7 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionOnScreen
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -44,7 +46,6 @@ import rs.rajofearth.galery.ui.theme.GalleryTheme
 
 private const val SAMPLE_EDGE_PX = 96
 private const val SAMPLE_INTERVAL_MS = 96L
-private const val SAMPLE_BLUR_RADIUS = 3
 
 internal class GlassBackdrop(internal val source: GraphicsLayer, val enabled: Boolean) {
     internal var sourceOrigin = Offset.Unspecified
@@ -66,11 +67,13 @@ internal data class GlassFrame(val bitmap: ImageBitmap, val origin: Offset, val 
 internal fun rememberGlassBackdrop(enabled: Boolean = true): GlassBackdrop {
     val source = rememberGraphicsLayer()
     val sample = rememberGraphicsLayer()
-    val background = GalleryTheme.colors.background
+    val colors = GalleryTheme.colors
+    val background = colors.background
+    val blurRadius = if (colors.light) 2 else 3
     val backdrop = remember(source, enabled, background) { GlassBackdrop(source, enabled) }
     val density = LocalDensity.current
     val direction = LocalLayoutDirection.current
-    LaunchedEffect(backdrop, sample, enabled, density, direction) {
+    LaunchedEffect(backdrop, sample, enabled, density, direction, blurRadius) {
         if (!enabled) return@LaunchedEffect
         backdrop.invalidate()
         for (update in backdrop.updates) {
@@ -95,7 +98,7 @@ internal fun rememberGlassBackdrop(enabled: Boolean = true): GlassBackdrop {
                         val pixels = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
                             capture.config == Bitmap.Config.HARDWARE
                         ) capture.copy(Bitmap.Config.ARGB_8888, false) else capture
-                        pixels?.let { GaussianBlur.blur(it, SAMPLE_BLUR_RADIUS).asImageBitmap() }
+                        pixels?.let { GaussianBlur.blur(it, blurRadius).asImageBitmap() }
                     }
                 } catch (cancelled: CancellationException) {
                     throw cancelled
@@ -139,9 +142,11 @@ internal fun Modifier.glassBackdrop(
 
 @Composable
 internal fun Modifier.sampledGlass(shape: Shape, tint: Color, frameAtDraw: () -> GlassFrame?): Modifier {
-    val sampleOpacity = if (GalleryTheme.colors.light) 0.18f else 1f - GalleryDesign.glassTint
+    val colors = GalleryTheme.colors
+    val sampleOpacity = if (colors.light) 0.26f else 0.40f
+    val edge = if (colors.light) Modifier.border(1.dp, colors.onSurface.copy(alpha = 0.12f), shape) else Modifier
     var origin by remember { mutableStateOf(Offset.Unspecified) }
-    return clip(shape)
+    return then(edge).clip(shape)
         .onGloballyPositioned { origin = it.positionOnScreen() }
         .drawWithContent {
             val frame = frameAtDraw()

@@ -34,6 +34,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.windowInsetsBottomHeight
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -715,6 +716,7 @@ private fun LibraryDock(tab: GaleryTab, onTabSelected: (GaleryTab) -> Unit) {
         labels = listOf(stringResource(R.string.photos_title), stringResource(GaleryTab.Albums.title)),
         selectedIndex = if (tab == GaleryTab.AllMedia) 0 else 1,
         onSelect = { onTabSelected(if (it == 0) GaleryTab.AllMedia else GaleryTab.Albums) },
+        shape = CircleShape,
     )
 }
 

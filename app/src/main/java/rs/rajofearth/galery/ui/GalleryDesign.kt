@@ -220,6 +220,7 @@ internal fun GalleryTabs(
     onSelect: (Int) -> Unit,
     horizontalPadding: Dp = GalleryDesign.inset,
     modifier: Modifier = Modifier,
+    shape: Shape = if (GalleryTheme.colors.light) GalleryDesign.cover else CircleShape,
 ) {
     val colors = GalleryTheme.colors
     val indicatorColor = if (colors.light) colors.primary else colors.surfaceContainerHighest
@@ -229,7 +230,7 @@ internal fun GalleryTabs(
         label = "Tab indicator",
     )
     Row(
-        modifier.galleryPill(shape = if (colors.light) GalleryDesign.cover else CircleShape)
+        modifier.galleryPill(shape = shape)
             .selectableGroup()
             .width(IntrinsicSize.Max)
             .padding(4.dp)

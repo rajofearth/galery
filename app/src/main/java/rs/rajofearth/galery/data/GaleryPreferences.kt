@@ -19,7 +19,7 @@ class GaleryPreferences(context: Context) {
     internal var appearance: GalleryAppearance
         get() {
             val value = preferences.getString(APPEARANCE, null)
-            return GalleryAppearance.entries.firstOrNull { it.name == value } ?: GalleryAppearance.Dark
+            return GalleryAppearance.entries.firstOrNull { it.name == value } ?: GalleryAppearance.System
         }
         set(value) {
             preferences.edit { putString(APPEARANCE, value.name) }

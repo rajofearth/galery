@@ -82,7 +82,7 @@ Pair the primary fill with on-primary text. Use the surface container steps to d
 
 ## Themes
 
-Start in dark mode. Settings can choose light, dark, or follow the device theme. Frontmatter records the dark baseline.
+Follow the device theme by default. Settings can choose light or dark. Frontmatter records the dark baseline.
 
 | Role | Light |
 | --- | --- |

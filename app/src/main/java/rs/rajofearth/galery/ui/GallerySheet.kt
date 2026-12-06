@@ -75,7 +75,6 @@ internal fun GallerySheet(
     val dragThreshold = with(density) { 56.dp.toPx() }
     val flingThreshold = with(density) { 750.dp.toPx() }
     val sheetTint = GalleryTheme.colors.surfaceContainerLow
-    val glassTint = if (GalleryTheme.colors.light) sheetTint else sheetTint.copy(alpha = 0.78f)
     val requestDismiss = {
         if (dismissEnabled) {
             closing = true
@@ -120,7 +119,7 @@ internal fun GallerySheet(
                         .offset { IntOffset(0, offset.roundToInt()) }
                         .then(
                             if (frameAtDraw == null) Modifier.clip(GalleryDesign.sheet).background(sheetTint)
-                            else Modifier.sampledGlass(GalleryDesign.sheet, glassTint, frameAtDraw),
+                            else Modifier.sampledGlass(GalleryDesign.sheet, sheetTint, frameAtDraw),
                         )
                         .pointerInput(Unit) {
                             // Keep taps on the sheet from reaching the scrim behind it.

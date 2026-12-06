@@ -220,10 +220,10 @@ internal fun GalleryTabs(
     onSelect: (Int) -> Unit,
     horizontalPadding: Dp = GalleryDesign.inset,
     modifier: Modifier = Modifier,
-    shape: Shape = if (GalleryTheme.colors.light) GalleryDesign.cover else CircleShape,
+    shape: Shape = CircleShape,
 ) {
     val colors = GalleryTheme.colors
-    val indicatorColor = if (colors.light) colors.primary else colors.surfaceContainerHighest
+    val indicatorColor = colors.surfaceContainerHighest
     val indicator by animateFloatAsState(
         selectedIndex.toFloat(),
         GalleryDesign.effects(),
@@ -237,14 +237,8 @@ internal fun GalleryTabs(
             .drawBehind {
                 val segmentWidth = size.width / labels.size
                 val slot = if (layoutDirection == LayoutDirection.Ltr) indicator else labels.lastIndex - indicator
-                if (colors.light) {
-                    val line = Size(20.dp.toPx().coerceAtMost(segmentWidth), 2.dp.toPx())
-                    drawRoundRect(indicatorColor, Offset(segmentWidth * (slot + 0.5f) - line.width / 2, size.height - line.height), line,
-                        cornerRadius = CornerRadius(line.height / 2))
-                } else {
-                    drawRoundRect(indicatorColor, Offset(segmentWidth * slot, 0f), Size(segmentWidth, size.height),
-                        cornerRadius = CornerRadius(size.height / 2))
-                }
+                drawRoundRect(indicatorColor, Offset(segmentWidth * slot, 0f), Size(segmentWidth, size.height),
+                    cornerRadius = CornerRadius(size.height / 2))
             },
         verticalAlignment = Alignment.CenterVertically,
     ) {

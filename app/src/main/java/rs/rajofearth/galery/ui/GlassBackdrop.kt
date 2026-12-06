@@ -69,11 +69,10 @@ internal fun rememberGlassBackdrop(enabled: Boolean = true): GlassBackdrop {
     val sample = rememberGraphicsLayer()
     val colors = GalleryTheme.colors
     val background = colors.background
-    val blurRadius = if (colors.light) 2 else 3
     val backdrop = remember(source, enabled, background) { GlassBackdrop(source, enabled) }
     val density = LocalDensity.current
     val direction = LocalLayoutDirection.current
-    LaunchedEffect(backdrop, sample, enabled, density, direction, blurRadius) {
+    LaunchedEffect(backdrop, sample, enabled, density, direction) {
         if (!enabled) return@LaunchedEffect
         backdrop.invalidate()
         for (update in backdrop.updates) {
@@ -98,7 +97,7 @@ internal fun rememberGlassBackdrop(enabled: Boolean = true): GlassBackdrop {
                         val pixels = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
                             capture.config == Bitmap.Config.HARDWARE
                         ) capture.copy(Bitmap.Config.ARGB_8888, false) else capture
-                        pixels?.let { GaussianBlur.blur(it, blurRadius).asImageBitmap() }
+                        pixels?.let { GaussianBlur.blur(it, 3).asImageBitmap() }
                     }
                 } catch (cancelled: CancellationException) {
                     throw cancelled
@@ -143,10 +142,8 @@ internal fun Modifier.glassBackdrop(
 @Composable
 internal fun Modifier.sampledGlass(shape: Shape, tint: Color, frameAtDraw: () -> GlassFrame?): Modifier {
     val colors = GalleryTheme.colors
-    val sampleOpacity = if (colors.light) 0.26f else 0.40f
-    val edge = if (colors.light) Modifier.border(1.dp, colors.onSurface.copy(alpha = 0.12f), shape) else Modifier
     var origin by remember { mutableStateOf(Offset.Unspecified) }
-    return then(edge).clip(shape)
+    return border(1.dp, colors.onSurface.copy(alpha = 0.12f), shape).clip(shape)
         .onGloballyPositioned { origin = it.positionOnScreen() }
         .drawWithContent {
             val frame = frameAtDraw()
@@ -158,7 +155,7 @@ internal fun Modifier.sampledGlass(shape: Shape, tint: Color, frameAtDraw: () ->
                     dstOffset = IntOffset(offset.x.roundToInt(), offset.y.roundToInt()),
                     dstSize = frame.size,
                     filterQuality = FilterQuality.Low,
-                    alpha = sampleOpacity,
+                    alpha = 0.26f,
                 )
             }
             drawContent()

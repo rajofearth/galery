@@ -30,10 +30,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.navigationBars
-import androidx.compose.foundation.layout.windowInsetsBottomHeight
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -73,7 +69,6 @@ import androidx.compose.material.icons.filled.SelectAll
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
 import rs.rajofearth.galery.ui.theme.GalleryIcon
 import rs.rajofearth.galery.ui.theme.GalleryTheme
 import rs.rajofearth.galery.ui.theme.GalleryTypography
@@ -199,90 +194,68 @@ internal fun GaleryScreen(
                 GalleryScaffold(
                     modifier = Modifier.weight(1f),
                     topBar = {
-                        val header = if (colors.light) Modifier.drawBehind {
-                            drawRect(background)
-                            val width = 1.dp.toPx()
-                            val bottom = size.height - width / 2
-                            drawLine(colors.outlineVariant, Offset(0f, bottom), Offset(size.width, bottom), width)
-                        } else Modifier
-                        Box(Modifier.fillMaxWidth().then(header)) {
-                            CompositionLocalProvider(LocalGalleryGlass provides backdrop.takeUnless { colors.light }) {
-                                when {
-                                    selectionCount > 0 -> SelectionBar(selectionCount, onClearSelection, onSelectAll)
-                                    searching -> SearchBar(query, onQueryChange, searchFilter, onSearchFilter, onCloseSearch, focusSearch)
-                                    else -> Row(
-                                        Modifier.fillMaxWidth()
-                                            .then(
-                                                if (colors.light) Modifier else Modifier.background(
-                                                    Brush.verticalGradient(listOf(background, background.copy(alpha = 0.62f), Color.Transparent)),
-                                                ),
-                                            )
-                                            .statusBarsPadding().padding(horizontal = 16.dp, vertical = 8.dp),
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                    ) {
-                                        if (album != null || trashOpen || tab == GaleryTab.Favorites) {
-                                            RoundTool(Icons.AutoMirrored.Filled.ArrowBack, R.string.go_back) { if (tab == GaleryTab.Favorites) onTabSelected(GaleryTab.Albums) else onExitAlbum() }
-                                        }
-                                        GalleryText(
-                                            title,
-                                            modifier = Modifier.weight(1f),
-                                            style = GalleryTypography.headlineMedium,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                        )
-                                        if (tab != GaleryTab.Favorites) {
-                                            RoundTool(Icons.Filled.Search, R.string.search, onClick = onSearch)
-                                        }
-                                        if (showAlbums) {
-                                            RoundTool(Icons.Filled.Settings, R.string.settings, onClick = onOpenSettings)
-                                        }
-                                        if (!showAlbums && !timelineOpen) {
-                                            LayoutTool(layout, onToggleLayout)
-                                            SortMenu(sort, onSort)
-                                        }
-                                    }
+                        when {
+                            selectionCount > 0 -> SelectionBar(selectionCount, onClearSelection, onSelectAll)
+                            searching -> SearchBar(query, onQueryChange, searchFilter, onSearchFilter, onCloseSearch, focusSearch)
+                            else -> Row(
+                                Modifier.fillMaxWidth()
+                                    .background(
+                                        Brush.verticalGradient(listOf(background, background.copy(alpha = 0.62f), Color.Transparent)),
+                                    )
+                                    .statusBarsPadding().padding(horizontal = 16.dp, vertical = 8.dp),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                if (album != null || trashOpen || tab == GaleryTab.Favorites) {
+                                    RoundTool(Icons.AutoMirrored.Filled.ArrowBack, R.string.go_back) { if (tab == GaleryTab.Favorites) onTabSelected(GaleryTab.Albums) else onExitAlbum() }
+                                }
+                                GalleryText(
+                                    title,
+                                    modifier = Modifier.weight(1f),
+                                    style = GalleryTypography.headlineMedium,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                if (tab != GaleryTab.Favorites) {
+                                    RoundTool(Icons.Filled.Search, R.string.search, onClick = onSearch)
+                                }
+                                if (showAlbums) {
+                                    RoundTool(Icons.Filled.Settings, R.string.settings, onClick = onOpenSettings)
+                                }
+                                if (!showAlbums && !timelineOpen) {
+                                    LayoutTool(layout, onToggleLayout)
+                                    SortMenu(sort, onSort)
                                 }
                             }
                         }
                     },
                     bottomBar = {
-                        Box(Modifier.fillMaxWidth()) {
-                            if (colors.light) {
-                                Spacer(
-                                    Modifier.align(Alignment.BottomCenter).fillMaxWidth()
-                                        .windowInsetsBottomHeight(WindowInsets.navigationBars).background(background),
-                                )
-                            }
-                            if (selectionCount > 0) {
-                                SelectionDock(
-                                    selectionBusy, onShare, removeFavorites, onFavoriteSelection, onTrash, onDetails,
-                                    if (trashOpen) onRestore else null, onMove,
-                                )
-                            } else if (!wide && !searching) {
-                                calendarTransition.AnimatedVisibility(
-                                    visible = { !it },
-                                    enter = fadeIn(GalleryDesign.effects()),
-                                    exit = fadeOut(GalleryDesign.effects()),
+                        if (selectionCount > 0) {
+                            SelectionDock(
+                                selectionBusy, onShare, removeFavorites, onFavoriteSelection, onTrash, onDetails,
+                                if (trashOpen) onRestore else null, onMove,
+                            )
+                        } else if (!wide && !searching) {
+                            calendarTransition.AnimatedVisibility(
+                                visible = { !it },
+                                enter = fadeIn(GalleryDesign.effects()),
+                                exit = fadeOut(GalleryDesign.effects()),
+                            ) {
+                                Row(
+                                    Modifier.fillMaxWidth()
+                                        .background(
+                                            Brush.verticalGradient(listOf(Color.Transparent, background.copy(alpha = 0.75f))),
+                                        )
+                                        .navigationBarsPadding()
+                                        .padding(horizontal = 16.dp, vertical = 8.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
+                                    verticalAlignment = Alignment.CenterVertically,
                                 ) {
-                                    Row(
-                                        Modifier.fillMaxWidth()
-                                            .then(
-                                                if (colors.light) Modifier else Modifier.background(
-                                                    Brush.verticalGradient(listOf(Color.Transparent, background.copy(alpha = 0.75f))),
-                                                ),
-                                            )
-                                            .navigationBarsPadding()
-                                            .padding(horizontal = 16.dp, vertical = 8.dp),
-                                        horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                    ) {
-                                        if (tab == GaleryTab.AllMedia) {
-                                            RoundTool(Icons.Filled.DateRange, R.string.timeline_browse, GalleryDesign.dock) { timelineOpen = true }
-                                        }
-                                        LibraryDock(tab, onTabSelected)
-                                        if (tab == GaleryTab.AllMedia) PhotoFilterMenu(photoFilter, onPhotoFilter)
+                                    if (tab == GaleryTab.AllMedia) {
+                                        RoundTool(Icons.Filled.DateRange, R.string.timeline_browse, GalleryDesign.dock) { timelineOpen = true }
                                     }
+                                    LibraryDock(tab, onTabSelected)
+                                    if (tab == GaleryTab.AllMedia) PhotoFilterMenu(photoFilter, onPhotoFilter)
                                 }
                             }
                         }
@@ -392,28 +365,26 @@ private fun AlbumGrid(
 
 @Composable
 private fun GalleryRail(tab: GaleryTab, onTabSelected: (GaleryTab) -> Unit) {
+    val colors = GalleryTheme.colors
     Column(
-        Modifier.width(80.dp).background(GalleryTheme.colors.surfaceContainer)
+        Modifier.width(80.dp).background(colors.surfaceContainer)
             .safeDrawingPadding().selectableGroup().padding(GalleryDesign.gap),
         verticalArrangement = Arrangement.spacedBy(GalleryDesign.gap),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         listOf(GaleryTab.AllMedia, GaleryTab.Albums).forEach { destination ->
             val selected = tab == destination || destination == GaleryTab.Albums && tab == GaleryTab.Favorites
-            val colors = GalleryTheme.colors
-            val tint = if (colors.light && selected) colors.primary else colors.onSurface
             Column(
                 Modifier.fillMaxWidth().clip(GalleryDesign.cover)
-                    .background(if (selected) GalleryTheme.colors.surfaceContainerHighest else Color.Transparent)
+                    .background(if (selected) colors.surfaceContainerHighest else Color.Transparent)
                     .selectable(selected, role = Role.Tab) { onTabSelected(destination) }
                     .padding(vertical = GalleryDesign.gap),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                GalleryIcon(destination.icon, contentDescription = null, tint = tint)
+                GalleryIcon(destination.icon, contentDescription = null)
                 GalleryText(
                     stringResource(if (destination == GaleryTab.AllMedia) R.string.photos_title else destination.title),
                     style = GalleryTypography.labelSmall,
-                    color = tint,
                     maxLines = 1,
                 )
             }

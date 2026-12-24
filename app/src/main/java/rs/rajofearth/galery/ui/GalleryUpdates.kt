@@ -154,8 +154,16 @@ internal fun GalleryUpdateHost(
                 val uri = withTimeout(120_000) {
                     updates.updater.download(
                         release,
-                        onProgress = { if (phase != UpdatePhase.Stopping) phase = UpdatePhase.Downloading(it) },
-                        onVerifying = { phase = UpdatePhase.Verifying },
+                        onProgress = { progress ->
+                            scope.launch(Dispatchers.Main.immediate) {
+                                if (phase is UpdatePhase.Downloading) phase = UpdatePhase.Downloading(progress)
+                            }
+                        },
+                        onVerifying = {
+                            scope.launch(Dispatchers.Main.immediate) {
+                                if (phase is UpdatePhase.Downloading) phase = UpdatePhase.Verifying
+                            }
+                        },
                     )
                 }
                 phase = UpdatePhase.Installing

@@ -64,6 +64,18 @@ class MediaItemTest {
     fun `videos longer than an hour show hours in the duration badge`() {
         assertEquals("1:02:03", video(width = 100, height = 100, durationMs = 3_723_000L).durationLabel)
     }
+
+    @Test
+    fun `oriented dimensions keep width and height for zero and 180 degrees`() {
+        assertEquals(4000 to 3000, orientedDimensions(4000, 3000, 0))
+        assertEquals(4000 to 3000, orientedDimensions(4000, 3000, 180))
+    }
+
+    @Test
+    fun `oriented dimensions swap width and height for 90 and 270 degrees`() {
+        assertEquals(3000 to 4000, orientedDimensions(4000, 3000, 90))
+        assertEquals(3000 to 4000, orientedDimensions(4000, 3000, 270))
+    }
 }
 
 private fun photo(width: Int, height: Int) = MediaItem(

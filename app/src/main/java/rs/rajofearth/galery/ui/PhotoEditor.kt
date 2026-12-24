@@ -15,54 +15,73 @@ import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.togetherWith
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculateCentroid
+import androidx.compose.foundation.gestures.calculateCentroidSize
+import androidx.compose.foundation.gestures.calculatePan
+import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.gestures.detectTransformGestures
-import androidx.compose.foundation.gestures.draggable
-import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Flip
-import androidx.compose.material.icons.filled.RotateRight
-import androidx.compose.material.icons.filled.Straighten
-import androidx.compose.runtime.*
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.input.pointer.positionChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
-import androidx.compose.ui.semantics.progressBarRangeInfo
-import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
-import androidx.compose.ui.semantics.setProgress
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import kotlin.math.abs
+import kotlin.math.log2
 import kotlin.math.min
+import kotlin.math.pow
 import kotlin.math.roundToInt
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
@@ -74,17 +93,39 @@ import rs.rajofearth.galery.data.drawEditedPhoto
 import rs.rajofearth.galery.data.loadEditablePhoto
 import rs.rajofearth.galery.data.photoCopyName
 import rs.rajofearth.galery.data.savePhotoCopy
+import rs.rajofearth.galery.ui.design.GalleryBadge
+import rs.rajofearth.galery.ui.design.GalleryConfirmSheet
+import rs.rajofearth.galery.ui.design.GalleryIconButton
+import rs.rajofearth.galery.ui.design.GalleryIcons
+import rs.rajofearth.galery.ui.design.GalleryMotion
+import rs.rajofearth.galery.ui.design.GalleryPillAction
+import rs.rajofearth.galery.ui.design.GallerySegment
+import rs.rajofearth.galery.ui.design.GallerySizes
+import rs.rajofearth.galery.ui.design.GallerySlider
+import rs.rajofearth.galery.ui.design.GallerySpacing
+import rs.rajofearth.galery.ui.theme.GalleryIcon
 import rs.rajofearth.galery.ui.theme.GalleryText
 import rs.rajofearth.galery.ui.theme.GalleryTheme
 import rs.rajofearth.galery.ui.theme.GalleryTypography
+import rs.rajofearth.galery.ui.theme.tabular
+
+private const val MAX_HISTORY_ENTRIES = 32
 
 private enum class EditorAdjustment { CropHint, FreeAspect, Straighten, SaveError }
 
 private val photoEditSaver = listSaver<PhotoEdit, Any>(
     save = { listOf(it.ratio.name, it.freeAspect ?: 0f, it.turns, it.flipped, it.angle, it.zoom, it.panX, it.panY) },
     restore = {
-        PhotoEdit(CropRatio.valueOf(it[0] as String), (it[1] as Float).takeIf { n -> n > 0f },
-            it[2] as Int, it[3] as Boolean, it[4] as Float, it[5] as Float, it[6] as Float, it[7] as Float)
+        PhotoEdit(
+            CropRatio.valueOf(it[0] as String),
+            (it[1] as Float).takeIf { n -> n > 0f },
+            it[2] as Int,
+            it[3] as Boolean,
+            it[4] as Float,
+            it[5] as Float,
+            it[6] as Float,
+            it[7] as Float,
+        )
     },
 )
 
@@ -124,6 +165,10 @@ internal fun PhotoEditor(uri: Uri, name: String, onClose: () -> Unit, onSaved: (
     val activity = LocalActivity.current as ComponentActivity
     val session = remember(activity) { ViewModelProvider(activity)[PhotoSaveModel::class.java] }
     var edit by rememberSaveable(uri, stateSaver = photoEditSaver) { mutableStateOf(PhotoEdit()) }
+    var undoStack by remember(uri) { mutableStateOf<List<PhotoEdit>>(emptyList()) }
+    var redoStack by remember(uri) { mutableStateOf<List<PhotoEdit>>(emptyList()) }
+    var continuousStart by remember(uri) { mutableStateOf<PhotoEdit?>(null) }
+    var comparing by remember(uri) { mutableStateOf(false) }
     var discard by rememberSaveable(uri) { mutableStateOf(false) }
     var straighten by rememberSaveable(uri) { mutableStateOf(false) }
     var pickingDocument by rememberSaveable(uri) { mutableStateOf(false) }
@@ -133,6 +178,57 @@ internal fun PhotoEditor(uri: Uri, name: String, onClose: () -> Unit, onSaved: (
     var loadFailed by remember(uri) { mutableStateOf(false) }
     val saving = session.status == PhotoSaveModel.Status.Saving
     val busy = saving || pickingDocument || session.status == PhotoSaveModel.Status.Saved
+    val hasChanges = edit != PhotoEdit()
+    val showingOriginal = comparing && !busy && hasChanges
+
+    fun pushUndo(previous: PhotoEdit) {
+        undoStack = (undoStack + previous).takeLast(MAX_HISTORY_ENTRIES)
+        redoStack = emptyList()
+    }
+
+    fun finishContinuousEdit() {
+        val start = continuousStart ?: return
+        continuousStart = null
+        if (start != edit) pushUndo(start)
+    }
+
+    fun commitEdit(next: PhotoEdit) {
+        finishContinuousEdit()
+        session.clearResult()
+        if (next != edit) {
+            pushUndo(edit)
+            edit = next
+        }
+    }
+
+    fun beginContinuousEdit() {
+        if (continuousStart == null) continuousStart = edit
+    }
+
+    fun updateContinuousEdit(next: PhotoEdit) {
+        if (continuousStart == null) continuousStart = edit
+        session.clearResult()
+        edit = next
+    }
+
+    fun undo() {
+        finishContinuousEdit()
+        val previous = undoStack.lastOrNull() ?: return
+        redoStack = (redoStack + edit).takeLast(MAX_HISTORY_ENTRIES)
+        undoStack = undoStack.dropLast(1)
+        edit = previous
+        session.clearResult()
+    }
+
+    fun redo() {
+        finishContinuousEdit()
+        val next = redoStack.lastOrNull() ?: return
+        undoStack = (undoStack + edit).takeLast(MAX_HISTORY_ENTRIES)
+        redoStack = redoStack.dropLast(1)
+        edit = next
+        session.clearResult()
+    }
+
     LaunchedEffect(uri, attempt) {
         loadFailed = false
         try {
@@ -140,6 +236,8 @@ internal fun PhotoEditor(uri: Uri, name: String, onClose: () -> Unit, onSaved: (
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: Exception) {
+            loadFailed = true
+        } catch (_: OutOfMemoryError) {
             loadFailed = true
         }
     }
@@ -157,6 +255,7 @@ internal fun PhotoEditor(uri: Uri, name: String, onClose: () -> Unit, onSaved: (
         }
     }
     fun save() {
+        finishContinuousEdit()
         val bitmap = preview ?: return
         val format = PhotoCopyFormat.forBitmap(bitmap)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
@@ -178,62 +277,106 @@ internal fun PhotoEditor(uri: Uri, name: String, onClose: () -> Unit, onSaved: (
     }
     fun close() {
         if (!busy) {
-            if (edit == PhotoEdit()) {
+            if (!hasChanges) {
                 session.clearResult()
                 onClose()
-            } else discard = true
+            } else {
+                discard = true
+            }
         }
     }
 
     BackHandler(onBack = ::close)
     val colors = GalleryTheme.colors
     Column(
-        Modifier.fillMaxSize().background(colors.background).pointerInput(Unit) {
-            awaitPointerEventScope { while (true) awaitPointerEvent() }
-        }.safeDrawingPadding(),
+        Modifier
+            .fillMaxSize()
+            .background(colors.background)
+            .pointerInput(Unit) {
+                awaitPointerEventScope { while (true) awaitPointerEvent() }
+            }
+            .safeDrawingPadding(),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Row(
-            Modifier.widthIn(max = 620.dp).fillMaxWidth()
-                .padding(horizontal = GalleryDesign.inset, vertical = GalleryDesign.gap),
-            horizontalArrangement = Arrangement.spacedBy(GalleryDesign.gap),
+            Modifier
+                .widthIn(max = GallerySizes.editorMaxWidth)
+                .fillMaxWidth()
+                .padding(horizontal = GallerySpacing.lg, vertical = GallerySpacing.sm),
+            horizontalArrangement = Arrangement.spacedBy(GallerySpacing.sm),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             GalleryIconButton(
-                Icons.Filled.Close, stringResource(R.string.photo_edit_close), ::close, Modifier.galleryPill(),
+                icon = GalleryIcons.Close,
+                label = stringResource(R.string.photo_edit_close),
+                onClick = ::close,
+                glass = true,
                 enabled = !busy,
             )
             GalleryText(
-                stringResource(R.string.photo_edit), Modifier.weight(1f),
-                style = GalleryTypography.titleLarge, maxLines = 1,
+                text = stringResource(R.string.photo_edit),
+                modifier = Modifier
+                    .weight(1f)
+                    .semantics { heading() },
+                style = GalleryTypography.titleLarge,
+                maxLines = 1,
             )
             GalleryPillAction(
-                stringResource(if (saving) R.string.photo_edit_saving else R.string.photo_edit_save),
-                primary = true, enabled = preview != null && edit != PhotoEdit() && !busy, onClick = ::save,
+                label = stringResource(if (saving) R.string.photo_edit_saving else R.string.photo_edit_save),
+                primary = true,
+                enabled = preview != null && hasChanges && !busy,
+                onClick = ::save,
             )
         }
 
         val bitmap = preview
         if (bitmap == null) {
             Column(
-                Modifier.weight(1f).padding(GalleryDesign.inset),
-                verticalArrangement = Arrangement.spacedBy(GalleryDesign.gap, Alignment.CenterVertically),
+                Modifier
+                    .weight(1f)
+                    .padding(GallerySpacing.lg),
+                verticalArrangement = Arrangement.spacedBy(GallerySpacing.sm, Alignment.CenterVertically),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 GalleryText(
-                    stringResource(if (loadFailed) R.string.photo_edit_load_failed else R.string.photo_edit_loading),
+                    text = stringResource(if (loadFailed) R.string.photo_edit_load_failed else R.string.photo_edit_loading),
                     color = colors.onSurfaceVariant,
                 )
-                if (loadFailed) GalleryPillAction(stringResource(R.string.media_access_retry)) { attempt++ }
+                if (loadFailed) {
+                    GalleryPillAction(stringResource(R.string.media_access_retry)) { attempt++ }
+                }
             }
         } else {
-            PhotoCropPreview(
-                bitmap, edit, enabled = !busy, onEdit = { edit = it },
-                modifier = Modifier.weight(1f).widthIn(max = 720.dp).fillMaxWidth(),
-            )
+            Box(
+                Modifier
+                    .weight(1f)
+                    .widthIn(max = 720.dp)
+                    .fillMaxWidth(),
+            ) {
+                PhotoCropPreview(
+                    bitmap = bitmap,
+                    edit = if (showingOriginal) PhotoEdit() else edit,
+                    showingOriginal = showingOriginal,
+                    enabled = !busy && !showingOriginal,
+                    onEditStart = ::beginContinuousEdit,
+                    onEdit = ::updateContinuousEdit,
+                    onEditEnd = ::finishContinuousEdit,
+                    modifier = Modifier.fillMaxSize(),
+                )
+                if (showingOriginal) {
+                    GalleryBadge(
+                        text = stringResource(R.string.photo_edit_original_badge),
+                        modifier = Modifier
+                            .align(Alignment.TopCenter)
+                            .padding(top = GallerySpacing.md),
+                    )
+                }
+            }
             Column(
-                Modifier.widthIn(max = 620.dp).fillMaxWidth()
-                    .padding(bottom = GalleryDesign.gap),
+                Modifier
+                    .widthIn(max = GallerySizes.editorMaxWidth)
+                    .fillMaxWidth()
+                    .padding(bottom = GallerySpacing.sm),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 val adjustment = when {
@@ -244,8 +387,11 @@ internal fun PhotoEditor(uri: Uri, name: String, onClose: () -> Unit, onSaved: (
                 }
                 AnimatedContent(
                     targetState = adjustment,
-                    modifier = Modifier.fillMaxWidth().height(GalleryDesign.target).padding(horizontal = GalleryDesign.inset),
-                    transitionSpec = { fadeIn(GalleryDesign.effects()) togetherWith fadeOut(GalleryDesign.effects()) },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(GallerySizes.touchTarget)
+                        .padding(horizontal = GallerySpacing.lg),
+                    transitionSpec = { fadeIn(GalleryMotion.effects()) togetherWith fadeOut(GalleryMotion.effects()) },
                     label = "Crop adjustments",
                 ) { tool ->
                     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -254,66 +400,138 @@ internal fun PhotoEditor(uri: Uri, name: String, onClose: () -> Unit, onSaved: (
                                 val aspect = (edit.freeAspect ?: edit.crop(bitmap.width, bitmap.height).let {
                                     it.width / it.height
                                 }).coerceIn(0.25f, 4f)
-                                EditorSlider(
-                                    stringResource(R.string.photo_edit_free_ratio), "%.2f:1".format(aspect),
-                                    kotlin.math.log2(aspect), -2f..2f, !busy && adjustment == tool,
-                                ) { edit = edit.copy(freeAspect = Math.pow(2.0, it.toDouble()).toFloat()) }
+                                EditorSliderRow(
+                                    label = stringResource(R.string.photo_edit_free_ratio),
+                                    display = "%.2f:1".format(aspect),
+                                    value = log2(aspect),
+                                    valueRange = -2f..2f,
+                                    enabled = !busy && adjustment == tool,
+                                    onValueChange = {
+                                        updateContinuousEdit(edit.copy(freeAspect = 2.0.pow(it.toDouble()).toFloat()))
+                                    },
+                                    onValueChangeFinished = ::finishContinuousEdit,
+                                )
                             }
-                            EditorAdjustment.Straighten -> EditorSlider(
-                                stringResource(R.string.photo_edit_straighten),
-                                stringResource(R.string.photo_edit_angle, edit.angle.roundToInt()),
-                                edit.angle, -45f..45f, !busy && adjustment == tool,
-                            ) { edit = edit.copy(angle = it.roundToInt().toFloat()) }
+                            EditorAdjustment.Straighten -> EditorSliderRow(
+                                label = stringResource(R.string.photo_edit_straighten),
+                                display = stringResource(R.string.photo_edit_angle, edit.angle.roundToInt()),
+                                value = edit.angle,
+                                valueRange = -45f..45f,
+                                centerDetent = 0f,
+                                enabled = !busy && adjustment == tool,
+                                onValueChange = {
+                                    updateContinuousEdit(edit.copy(angle = it.roundToInt().toFloat()))
+                                },
+                                onValueChangeFinished = ::finishContinuousEdit,
+                            )
                             EditorAdjustment.SaveError -> GalleryText(
-                                stringResource(R.string.photo_edit_save_failed),
-                                Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-                                color = colors.error, style = GalleryTypography.labelLarge,
+                                text = stringResource(R.string.photo_edit_save_failed),
+                                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                                color = colors.error,
+                                style = GalleryTypography.labelLarge,
                             )
                             EditorAdjustment.CropHint -> GalleryText(
-                                stringResource(R.string.photo_edit_gesture_hint),
-                                color = colors.onSurfaceVariant, style = GalleryTypography.labelLarge,
+                                text = stringResource(R.string.photo_edit_gesture_hint),
+                                color = colors.onSurfaceVariant,
+                                style = GalleryTypography.labelLarge,
                             )
                         }
                     }
                 }
                 Row(
-                    Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).selectableGroup()
-                        .padding(horizontal = GalleryDesign.inset, vertical = GalleryDesign.gap),
-                    horizontalArrangement = Arrangement.spacedBy(GalleryDesign.gap, Alignment.CenterHorizontally),
+                    Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState())
+                        .selectableGroup()
+                        .padding(horizontal = GallerySpacing.lg, vertical = GallerySpacing.sm),
+                    horizontalArrangement = Arrangement.spacedBy(GallerySpacing.sm, Alignment.CenterHorizontally),
                 ) {
                     CropRatio.entries.forEach { ratio ->
                         GallerySegment(
-                            cropRatioLabel(ratio), ratio == edit.ratio,
+                            label = cropRatioLabel(ratio),
+                            selected = ratio == edit.ratio,
                             onClick = {
-                                edit = edit.copy(ratio = ratio)
+                                session.clearResult()
+                                commitEdit(edit.copy(ratio = ratio))
                                 if (ratio == CropRatio.Free) straighten = false
                             },
-                            horizontalPadding = 8.dp,
+                            horizontalPadding = GallerySpacing.sm,
                             enabled = !busy,
                         )
                     }
                 }
                 Row(
-                    Modifier.fillMaxWidth().padding(horizontal = GalleryDesign.inset),
-                    horizontalArrangement = Arrangement.spacedBy(GalleryDesign.gap, Alignment.CenterHorizontally),
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = GallerySpacing.lg),
+                    horizontalArrangement = Arrangement.spacedBy(GallerySpacing.sm, Alignment.CenterHorizontally),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    GalleryIconButton(Icons.Filled.RotateRight, stringResource(R.string.photo_edit_rotate), {
-                        edit = edit.rotated()
-                    }, Modifier.galleryPill(), enabled = !busy)
-                    GalleryIconButton(Icons.Filled.Flip, stringResource(R.string.photo_edit_flip), {
-                        edit = edit.copy(flipped = !edit.flipped, panX = -edit.panX)
-                    }, Modifier.galleryPill().semantics { selected = edit.flipped },
-                        tint = if (edit.flipped) colors.primary else colors.onSurface, enabled = !busy,
+                    GalleryIconButton(
+                        icon = GalleryIcons.RotateRight,
+                        label = stringResource(R.string.photo_edit_rotate),
+                        onClick = { commitEdit(edit.rotated()) },
+                        glass = true,
+                        enabled = !busy,
                     )
-                    GalleryIconButton(Icons.Filled.Straighten, stringResource(R.string.photo_edit_straighten), {
-                        straighten = !straighten
-                    }, Modifier.galleryPill().semantics { selected = straighten },
-                        tint = if (straighten) colors.primary else colors.onSurface, enabled = !busy,
+                    GalleryIconButton(
+                        icon = GalleryIcons.Flip,
+                        label = stringResource(R.string.photo_edit_flip),
+                        onClick = { commitEdit(edit.copy(flipped = !edit.flipped, panX = -edit.panX)) },
+                        modifier = Modifier.semantics { selected = edit.flipped },
+                        glass = true,
+                        tint = if (edit.flipped) colors.primary else colors.onSurface,
+                        enabled = !busy,
                     )
-                    GalleryPillAction(stringResource(R.string.photo_edit_reset), enabled = !busy && edit != PhotoEdit()) {
-                        edit = PhotoEdit()
-                        session.clearResult()
+                    GalleryIconButton(
+                        icon = GalleryIcons.Straighten,
+                        label = stringResource(R.string.photo_edit_straighten),
+                        onClick = {
+                            session.clearResult()
+                            straighten = !straighten
+                        },
+                        modifier = Modifier.semantics { selected = straighten },
+                        glass = true,
+                        tint = if (straighten) colors.primary else colors.onSurface,
+                        enabled = !busy,
+                    )
+                    CompareHoldButton(
+                        enabled = !busy && hasChanges,
+                        active = showingOriginal,
+                        onComparingChange = { comparing = it },
+                    )
+                }
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = GallerySpacing.lg, vertical = GallerySpacing.xs),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(GallerySpacing.sm),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        GalleryIconButton(
+                            icon = GalleryIcons.Undo,
+                            label = stringResource(R.string.photo_edit_undo),
+                            onClick = ::undo,
+                            glass = true,
+                            enabled = !busy && undoStack.isNotEmpty(),
+                        )
+                        GalleryIconButton(
+                            icon = GalleryIcons.Redo,
+                            label = stringResource(R.string.photo_edit_redo),
+                            onClick = ::redo,
+                            glass = true,
+                            enabled = !busy && redoStack.isNotEmpty(),
+                        )
+                    }
+                    GalleryPillAction(
+                        label = stringResource(R.string.photo_edit_reset),
+                        enabled = !busy && hasChanges,
+                    ) {
+                        commitEdit(PhotoEdit())
                     }
                 }
             }
@@ -321,21 +539,99 @@ internal fun PhotoEditor(uri: Uri, name: String, onClose: () -> Unit, onSaved: (
     }
 
     if (discard) {
-        GallerySheet(onDismissRequest = { discard = false }) {
-            Column(
-                Modifier.fillMaxWidth().padding(start = GalleryDesign.inset, end = GalleryDesign.inset, bottom = GalleryDesign.inset),
-                verticalArrangement = Arrangement.spacedBy(GalleryDesign.separation),
-            ) {
-                GalleryText(stringResource(R.string.photo_edit_discard_title), style = GalleryTypography.titleLarge)
-                Row(horizontalArrangement = Arrangement.spacedBy(GalleryDesign.gap)) {
-                    GalleryPillAction(stringResource(R.string.photo_edit_keep), Modifier.weight(1f)) { discard = false }
-                    GalleryPillAction(stringResource(R.string.photo_edit_discard), Modifier.weight(1f), primary = true) {
-                        session.clearResult()
-                        onClose()
-                    }
-                }
+        GalleryConfirmSheet(
+            title = stringResource(R.string.photo_edit_discard_title),
+            confirmLabel = stringResource(R.string.photo_edit_discard),
+            cancelLabel = stringResource(R.string.photo_edit_keep),
+            destructive = true,
+            onDismiss = { discard = false },
+            onConfirm = {
+                session.clearResult()
+                onClose()
+            },
+        )
+    }
+}
+
+@Composable
+private fun CompareHoldButton(
+    enabled: Boolean,
+    active: Boolean,
+    onComparingChange: (Boolean) -> Unit,
+) {
+    val colors = GalleryTheme.colors
+    val label = stringResource(R.string.photo_edit_compare)
+    val update by rememberUpdatedState(onComparingChange)
+    val tint = when {
+        !enabled -> colors.onSurface.copy(alpha = 0.38f)
+        active -> colors.primary
+        else -> colors.onSurface
+    }
+    Box(
+        Modifier
+            .size(GallerySizes.touchTarget)
+            .galleryPill()
+            .semantics {
+                contentDescription = label
+                role = Role.Button
+                selected = active
             }
-        }
+            .pointerInput(enabled) {
+                if (!enabled) return@pointerInput
+                detectTapGestures(
+                    onPress = {
+                        update(true)
+                        try {
+                            tryAwaitRelease()
+                        } finally {
+                            update(false)
+                        }
+                    },
+                )
+            },
+        contentAlignment = Alignment.Center,
+    ) {
+        GalleryIcon(
+            imageVector = GalleryIcons.Compare,
+            contentDescription = null,
+            size = GallerySizes.icon,
+            tint = tint,
+        )
+    }
+}
+
+@Composable
+private fun EditorSliderRow(
+    label: String,
+    display: String,
+    value: Float,
+    valueRange: ClosedFloatingPointRange<Float>,
+    enabled: Boolean,
+    centerDetent: Float? = null,
+    onValueChange: (Float) -> Unit,
+    onValueChangeFinished: () -> Unit,
+) {
+    Row(
+        Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(GallerySpacing.md),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        GalleryText(label, style = GalleryTypography.labelLarge)
+        GallerySlider(
+            value = value,
+            onValueChange = onValueChange,
+            modifier = Modifier.weight(1f),
+            valueRange = valueRange,
+            enabled = enabled,
+            contentDescription = label,
+            centerDetent = centerDetent,
+            onValueChangeFinished = onValueChangeFinished,
+        )
+        GalleryText(
+            text = display,
+            modifier = Modifier.widthIn(min = 48.dp),
+            style = GalleryTypography.labelLarge.tabular(),
+        )
     }
 }
 
@@ -354,23 +650,134 @@ private fun cropRatioLabel(ratio: CropRatio) = when (ratio) {
 private fun PhotoCropPreview(
     bitmap: Bitmap,
     edit: PhotoEdit,
+    showingOriginal: Boolean,
     enabled: Boolean,
+    onEditStart: () -> Unit,
     onEdit: (PhotoEdit) -> Unit,
+    onEditEnd: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val current by rememberUpdatedState(edit)
+    val start by rememberUpdatedState(onEditStart)
     val update by rememberUpdatedState(onEdit)
+    val end by rememberUpdatedState(onEditEnd)
     val grid = Color.White.copy(alpha = 0.45f)
     val paint = remember { Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG) }
-    val edge = with(androidx.compose.ui.platform.LocalDensity.current) { GalleryDesign.inset.toPx() }
+    val edge = with(LocalDensity.current) { GallerySpacing.lg.toPx() }
     Canvas(
         modifier.pointerInput(bitmap, enabled, edge) {
-            if (enabled) detectTransformGestures { centroid, pan, zoom, _ ->
-                val draft = current
-                val crop = draft.crop(bitmap.width, bitmap.height)
-                val frame = cropFrame(Size(size.width.toFloat(), size.height.toFloat()), crop.width / crop.height, edge)
-                val focus = centroid - frame.center
-                update(draft.move(bitmap.width, bitmap.height, frame.width, pan.x, pan.y, zoom, focus.x, focus.y))
+            if (!enabled) return@pointerInput
+            val hitRadius = 28.dp.toPx()
+            val touchSlop = viewConfiguration.touchSlop
+            awaitEachGesture {
+                val down = awaitFirstDown(requireUnconsumed = false)
+                val initialEdit = current
+                val initialCrop = initialEdit.crop(bitmap.width, bitmap.height)
+                val canvasSize = Size(size.width.toFloat(), size.height.toFloat())
+                val initialFrame = cropFrame(canvasSize, initialCrop.width / initialCrop.height, edge)
+
+                var dragH = 0
+                var dragV = 0
+                if (initialEdit.ratio == CropRatio.Free) {
+                    val pos = down.position
+                    val inVertSpan = pos.y in (initialFrame.top - hitRadius)..(initialFrame.bottom + hitRadius)
+                    val inHorizSpan = pos.x in (initialFrame.left - hitRadius)..(initialFrame.right + hitRadius)
+                    if (inVertSpan) {
+                        val dLeft = abs(pos.x - initialFrame.left)
+                        val dRight = abs(pos.x - initialFrame.right)
+                        if (dLeft <= hitRadius && dLeft <= dRight) dragH = -1
+                        else if (dRight <= hitRadius) dragH = 1
+                    }
+                    if (inHorizSpan) {
+                        val dTop = abs(pos.y - initialFrame.top)
+                        val dBottom = abs(pos.y - initialFrame.bottom)
+                        if (dTop <= hitRadius && dTop <= dBottom) dragV = -1
+                        else if (dBottom <= hitRadius) dragV = 1
+                    }
+                }
+
+                if (dragH != 0 || dragV != 0) {
+                    var frameW = initialFrame.width
+                    var frameH = initialFrame.height
+                    val maxW = (canvasSize.width - 2f * edge).coerceAtLeast(48f)
+                    val maxH = (canvasSize.height - 2f * edge).coerceAtLeast(48f)
+                    val minDim = 48f
+                    var started = false
+                    try {
+                        while (true) {
+                            val event = awaitPointerEvent()
+                            if (event.changes.none { it.pressed } || event.changes.count { it.pressed } > 1) break
+                            val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                            val delta = change.position - change.previousPosition
+                            if (delta != Offset.Zero) {
+                                if (!started) {
+                                    started = true
+                                    start()
+                                }
+                                frameW = (frameW + dragH * delta.x * 2f).coerceIn(minDim, maxW)
+                                frameH = (frameH + dragV * delta.y * 2f).coerceIn(minDim, maxH)
+                                val nextAspect = (frameW / frameH).coerceIn(0.25f, 4f)
+                                update(current.copy(freeAspect = nextAspect))
+                                change.consume()
+                            }
+                        }
+                    } finally {
+                        if (started) end()
+                    }
+                } else {
+                    var zoomAcc = 1f
+                    var panAcc = Offset.Zero
+                    var pastTouchSlop = false
+                    var started = false
+                    try {
+                        do {
+                            val event = awaitPointerEvent()
+                            val canceled = event.changes.any { it.isConsumed }
+                            if (!canceled) {
+                                val zoomChange = event.calculateZoom()
+                                val panChange = event.calculatePan()
+                                if (!pastTouchSlop) {
+                                    zoomAcc *= zoomChange
+                                    panAcc += panChange
+                                    val centroidSize = event.calculateCentroidSize(useCurrent = false)
+                                    val zoomMotion = abs(1 - zoomAcc) * centroidSize
+                                    val panMotion = panAcc.getDistance()
+                                    if (zoomMotion > touchSlop || panMotion > touchSlop) {
+                                        pastTouchSlop = true
+                                    }
+                                }
+                                if (pastTouchSlop) {
+                                    val centroid = event.calculateCentroid(useCurrent = false)
+                                    if (zoomChange != 1f || panChange != Offset.Zero) {
+                                        if (!started) {
+                                            started = true
+                                            start()
+                                        }
+                                        val draft = current
+                                        val crop = draft.crop(bitmap.width, bitmap.height)
+                                        val frame = cropFrame(canvasSize, crop.width / crop.height, edge)
+                                        val focus = centroid - frame.center
+                                        update(
+                                            draft.move(
+                                                bitmap.width,
+                                                bitmap.height,
+                                                frame.width,
+                                                panChange.x,
+                                                panChange.y,
+                                                zoomChange,
+                                                focus.x,
+                                                focus.y,
+                                            ),
+                                        )
+                                    }
+                                    event.changes.forEach { if (it.positionChanged()) it.consume() }
+                                }
+                            }
+                        } while (!canceled && event.changes.any { it.pressed })
+                    } finally {
+                        if (started) end()
+                    }
+                }
             }
         },
     ) {
@@ -389,11 +796,34 @@ private fun PhotoCropPreview(
         drawRect(shade, Offset(0f, frame.top), Size(frame.left, frame.height))
         drawRect(shade, Offset(frame.right, frame.top), Size(size.width - frame.right, frame.height))
         drawRect(Color.White, frame.topLeft, frame.size, style = Stroke(1.5.dp.toPx()))
-        for (step in 1..2) {
-            val x = frame.left + frame.width * step / 3
-            val y = frame.top + frame.height * step / 3
-            drawLine(grid, Offset(x, frame.top), Offset(x, frame.bottom), 1.dp.toPx())
-            drawLine(grid, Offset(frame.left, y), Offset(frame.right, y), 1.dp.toPx())
+        if (!showingOriginal) {
+            for (step in 1..2) {
+                val x = frame.left + frame.width * step / 3
+                val y = frame.top + frame.height * step / 3
+                drawLine(grid, Offset(x, frame.top), Offset(x, frame.bottom), 1.dp.toPx())
+                drawLine(grid, Offset(frame.left, y), Offset(frame.right, y), 1.dp.toPx())
+            }
+            if (edit.ratio == CropRatio.Free) {
+                val handleStroke = 3.dp.toPx()
+                val arm = min(16.dp.toPx(), min(frame.width, frame.height) / 4f)
+                val edgeTick = min(14.dp.toPx(), min(frame.width, frame.height) / 5f)
+                // Four corner brackets
+                drawLine(Color.White, frame.topLeft, Offset(frame.left + arm, frame.top), handleStroke, StrokeCap.Round)
+                drawLine(Color.White, frame.topLeft, Offset(frame.left, frame.top + arm), handleStroke, StrokeCap.Round)
+                drawLine(Color.White, frame.topRight, Offset(frame.right - arm, frame.top), handleStroke, StrokeCap.Round)
+                drawLine(Color.White, frame.topRight, Offset(frame.right, frame.top + arm), handleStroke, StrokeCap.Round)
+                drawLine(Color.White, frame.bottomLeft, Offset(frame.left + arm, frame.bottom), handleStroke, StrokeCap.Round)
+                drawLine(Color.White, frame.bottomLeft, Offset(frame.left, frame.bottom - arm), handleStroke, StrokeCap.Round)
+                drawLine(Color.White, frame.bottomRight, Offset(frame.right - arm, frame.bottom), handleStroke, StrokeCap.Round)
+                drawLine(Color.White, frame.bottomRight, Offset(frame.right, frame.bottom - arm), handleStroke, StrokeCap.Round)
+                // Four edge midpoint handles
+                val midX = frame.center.x
+                val midY = frame.center.y
+                drawLine(Color.White, Offset(midX - edgeTick / 2f, frame.top), Offset(midX + edgeTick / 2f, frame.top), handleStroke, StrokeCap.Round)
+                drawLine(Color.White, Offset(midX - edgeTick / 2f, frame.bottom), Offset(midX + edgeTick / 2f, frame.bottom), handleStroke, StrokeCap.Round)
+                drawLine(Color.White, Offset(frame.left, midY - edgeTick / 2f), Offset(frame.left, midY + edgeTick / 2f), handleStroke, StrokeCap.Round)
+                drawLine(Color.White, Offset(frame.right, midY - edgeTick / 2f), Offset(frame.right, midY + edgeTick / 2f), handleStroke, StrokeCap.Round)
+            }
         }
     }
 }
@@ -406,49 +836,4 @@ private fun cropFrame(size: Size, aspect: Float, edge: Float): Rect {
     val left = (size.width - w) / 2f
     val top = (size.height - h) / 2f
     return Rect(left, top, left + w, top + h)
-}
-
-@Composable
-private fun EditorSlider(label: String, display: String, value: Float, range: ClosedFloatingPointRange<Float>, enabled: Boolean, onValue: (Float) -> Unit) {
-    val colors = GalleryTheme.colors
-    val update by rememberUpdatedState(onValue)
-    Row(
-        Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(GalleryDesign.separation),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        GalleryText(label, style = GalleryTypography.labelLarge)
-        var width by remember { mutableFloatStateOf(1f) }
-        var dragValue by remember { mutableFloatStateOf(value) }
-        val span = range.endInclusive - range.start
-        Canvas(
-            Modifier.weight(1f).height(GalleryDesign.target)
-                .onSizeChanged { width = it.width.toFloat().coerceAtLeast(1f) }
-                .semantics {
-                    contentDescription = label
-                    progressBarRangeInfo = ProgressBarRangeInfo(value, range)
-                    if (enabled) setProgress { update(it.coerceIn(range)); true }
-                }
-                .pointerInput(range, enabled) {
-                    if (enabled) detectTapGestures { tap ->
-                        update((range.start + span * tap.x / size.width).coerceIn(range))
-                    }
-                }
-                .draggable(
-                    state = rememberDraggableState { delta ->
-                        dragValue = (dragValue + delta * span / width).coerceIn(range)
-                        update(dragValue)
-                    },
-                    orientation = Orientation.Horizontal,
-                    enabled = enabled,
-                    onDragStarted = { dragValue = value },
-                ),
-        ) {
-            val x = ((value - range.start) / span).coerceIn(0f, 1f) * size.width
-            drawLine(colors.surfaceContainerHighest, Offset(0f, center.y), Offset(size.width, center.y), 3.dp.toPx())
-            drawLine(colors.primary, Offset(0f, center.y), Offset(x, center.y), 3.dp.toPx())
-            drawCircle(colors.primary, 6.dp.toPx(), Offset(x, center.y))
-        }
-        GalleryText(display, Modifier.widthIn(min = 48.dp), style = GalleryTypography.labelLarge)
-    }
 }

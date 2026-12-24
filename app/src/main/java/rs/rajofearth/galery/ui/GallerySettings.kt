@@ -3,40 +3,28 @@ package rs.rajofearth.galery.ui
 import android.content.Intent
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.toggleable
-import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material.icons.filled.RadioButtonChecked
-import androidx.compose.material.icons.filled.RadioButtonUnchecked
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
@@ -52,20 +40,33 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
 import kotlinx.coroutines.launch
 import rs.rajofearth.galery.R
 import rs.rajofearth.galery.data.GALERY_SOURCE_URL
 import rs.rajofearth.galery.data.GalleryAppearance
-import rs.rajofearth.galery.ui.theme.GalleryIcon
-import rs.rajofearth.galery.ui.theme.GalleryTheme
+import rs.rajofearth.galery.ui.design.GalleryCard
+import rs.rajofearth.galery.ui.design.GalleryDivider
+import rs.rajofearth.galery.ui.design.GalleryIconButton
+import rs.rajofearth.galery.ui.design.GalleryIcons
+import rs.rajofearth.galery.ui.design.GalleryListRow
+import rs.rajofearth.galery.ui.design.GalleryPillAction
+import rs.rajofearth.galery.ui.design.GalleryRadioRow
+import rs.rajofearth.galery.ui.design.GalleryShapes
+import rs.rajofearth.galery.ui.design.GallerySizes
+import rs.rajofearth.galery.ui.design.GallerySpacing
+import rs.rajofearth.galery.ui.design.GallerySwitch
 import rs.rajofearth.galery.ui.theme.GalleryText
+import rs.rajofearth.galery.ui.theme.GalleryTheme
 import rs.rajofearth.galery.ui.theme.GalleryTypography
 
 private enum class SettingsPage(val nameRes: Int) {
-    Settings(R.string.settings), About(R.string.about), Privacy(R.string.privacy_policy), Terms(R.string.terms_of_use),
+    Settings(R.string.settings),
+    Explore(R.string.explore_title),
+    About(R.string.about),
+    Privacy(R.string.privacy_policy),
+    Terms(R.string.terms_of_use),
 }
 
 @Composable
@@ -73,45 +74,60 @@ internal fun GallerySettings(
     updates: GalleryUpdates,
     appearance: GalleryAppearance,
     onAppearance: (GalleryAppearance) -> Unit,
+    exploreSummary: String? = null,
+    exploreContent: (@Composable () -> Unit)? = null,
     onClose: () -> Unit,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val pageState = rememberSaveableStateHolder()
     var page by rememberSaveable { mutableStateOf(SettingsPage.Settings) }
+    val activePage = if (page == SettingsPage.Explore && exploreContent == null) SettingsPage.Settings else page
     fun goBack() {
-        if (page == SettingsPage.Settings) onClose() else page = SettingsPage.Settings
+        if (activePage == SettingsPage.Settings) onClose() else page = SettingsPage.Settings
     }
 
     BackHandler(onBack = ::goBack)
     Column(
-        Modifier.fillMaxSize().background(GalleryTheme.colors.background).safeDrawingPadding(),
+        Modifier
+            .fillMaxSize()
+            .background(GalleryTheme.colors.background)
+            .safeDrawingPadding(),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Row(
-            Modifier.widthIn(max = 560.dp).fillMaxWidth()
-                .padding(horizontal = GalleryDesign.inset, vertical = GalleryDesign.gap),
+            Modifier
+                .widthIn(max = GallerySizes.sheetMaxWidth)
+                .fillMaxWidth()
+                .padding(horizontal = GallerySpacing.lg, vertical = GallerySpacing.sm),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(GalleryDesign.gap),
+            horizontalArrangement = Arrangement.spacedBy(GallerySpacing.sm),
         ) {
             GalleryIconButton(
-                Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.go_back), ::goBack,
-                Modifier.galleryPill(), size = GalleryDesign.button,
+                icon = GalleryIcons.ArrowBack,
+                label = stringResource(R.string.go_back),
+                onClick = ::goBack,
+                visualSize = GallerySizes.visualButton,
+                glass = true,
             )
             GalleryText(
-                stringResource(page.nameRes),
+                text = stringResource(activePage.nameRes),
                 modifier = Modifier.semantics { heading() },
                 style = GalleryTypography.headlineMedium,
             )
         }
-        pageState.SaveableStateProvider(page.name) {
+        pageState.SaveableStateProvider(activePage.name) {
             Column(
-                Modifier.widthIn(max = 560.dp).fillMaxWidth().weight(1f).galleryEntrance(page)
+                Modifier
+                    .widthIn(max = GallerySizes.sheetMaxWidth)
+                    .fillMaxWidth()
+                    .weight(1f)
+                    .galleryEntrance(activePage)
                     .verticalScroll(rememberScrollState())
-                    .padding(horizontal = GalleryDesign.inset, vertical = GalleryDesign.inset),
-                verticalArrangement = Arrangement.spacedBy(24.dp),
+                    .padding(horizontal = GallerySpacing.lg, vertical = GallerySpacing.lg),
+                verticalArrangement = Arrangement.spacedBy(GallerySpacing.xl),
             ) {
-                when (page) {
+                when (activePage) {
                     SettingsPage.Settings -> {
                         val release = updates.release
                         val status = when {
@@ -125,9 +141,20 @@ internal fun GallerySettings(
                         SettingsGroup(R.string.appearance) {
                             Column(Modifier.selectableGroup()) {
                                 GalleryAppearance.entries.forEachIndexed { index, option ->
-                                    if (index > 0) SettingsDivider()
+                                    if (index > 0) GalleryDivider(horizontalInset = GallerySpacing.lg)
                                     AppearanceRow(option, option == appearance) { onAppearance(option) }
                                 }
+                            }
+                        }
+                        if (exploreContent != null) {
+                            SettingsGroup(R.string.explore_title) {
+                                GalleryListRow(
+                                    title = stringResource(R.string.explore_title),
+                                    subtitle = exploreSummary ?: stringResource(R.string.explore_settings_summary),
+                                    leadingIcon = GalleryIcons.Explore,
+                                    showChevron = true,
+                                    onClick = { page = SettingsPage.Explore },
+                                )
                             }
                         }
                         SettingsGroup(R.string.update_section) {
@@ -145,32 +172,51 @@ internal fun GallerySettings(
                                     }
                                 },
                             )
-                            SettingsDivider()
+                            GalleryDivider(horizontalInset = GallerySpacing.lg)
                             AutomaticUpdateRow(updates.automatic, updates::toggleAutomatic)
                         }
                         SettingsGroup(R.string.settings_information) {
-                            SettingsRow(R.string.about) { page = SettingsPage.About }
-                            SettingsDivider()
-                            SettingsRow(R.string.privacy_policy) { page = SettingsPage.Privacy }
-                            SettingsDivider()
-                            SettingsRow(R.string.terms_of_use) { page = SettingsPage.Terms }
+                            GalleryListRow(
+                                title = stringResource(R.string.about),
+                                showChevron = true,
+                                onClick = { page = SettingsPage.About },
+                            )
+                            GalleryDivider(horizontalInset = GallerySpacing.lg)
+                            GalleryListRow(
+                                title = stringResource(R.string.privacy_policy),
+                                showChevron = true,
+                                onClick = { page = SettingsPage.Privacy },
+                            )
+                            GalleryDivider(horizontalInset = GallerySpacing.lg)
+                            GalleryListRow(
+                                title = stringResource(R.string.terms_of_use),
+                                showChevron = true,
+                                onClick = { page = SettingsPage.Terms },
+                            )
                         }
+                    }
+                    SettingsPage.Explore -> {
+                        exploreContent?.invoke()
                     }
                     SettingsPage.About -> {
                         AppIdentity(updates.version)
                         GalleryText(
-                            stringResource(R.string.about_galery),
-                            modifier = Modifier.padding(horizontal = GalleryDesign.gap),
+                            text = stringResource(R.string.about_galery),
+                            modifier = Modifier.padding(horizontal = GallerySpacing.sm),
                             color = GalleryTheme.colors.onSurfaceVariant,
                         )
                         SettingsGroup {
-                            SettingsRow(R.string.view_source) {
-                                try {
-                                    context.startActivity(Intent(Intent.ACTION_VIEW, GALERY_SOURCE_URL.toUri()))
-                                } catch (_: android.content.ActivityNotFoundException) {
-                                    Toast.makeText(context, R.string.browser_unavailable, Toast.LENGTH_SHORT).show()
-                                }
-                            }
+                            GalleryListRow(
+                                title = stringResource(R.string.view_source),
+                                showChevron = true,
+                                onClick = {
+                                    try {
+                                        context.startActivity(Intent(Intent.ACTION_VIEW, GALERY_SOURCE_URL.toUri()))
+                                    } catch (_: android.content.ActivityNotFoundException) {
+                                        Toast.makeText(context, R.string.browser_unavailable, Toast.LENGTH_SHORT).show()
+                                    }
+                                },
+                            )
                         }
                     }
                     SettingsPage.Privacy -> {
@@ -195,36 +241,33 @@ private fun AppearanceRow(option: GalleryAppearance, selected: Boolean, onSelect
         GalleryAppearance.Light -> R.string.appearance_light
         GalleryAppearance.Dark -> R.string.appearance_dark
     }
-    Row(
-        Modifier.fillMaxWidth().selectable(selected, role = Role.RadioButton, onClick = onSelect)
-            .heightIn(min = GalleryDesign.target).padding(horizontal = GalleryDesign.inset, vertical = GalleryDesign.gap),
-        horizontalArrangement = Arrangement.spacedBy(GalleryDesign.separation),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        GalleryIcon(
-            if (selected) Icons.Filled.RadioButtonChecked else Icons.Filled.RadioButtonUnchecked,
-            null,
-            Modifier.size(GalleryDesign.icon),
-            tint = if (selected) GalleryTheme.colors.primary else GalleryTheme.colors.onSurfaceVariant,
-        )
-        GalleryText(stringResource(label), style = GalleryTypography.titleMedium)
-    }
+    GalleryRadioRow(
+        label = stringResource(label),
+        selected = selected,
+        onClick = onSelect,
+    )
 }
 
 @Composable
 private fun AppIdentity(version: String) {
-    AppIdentityLabel(stringResource(R.string.app_version, version), Modifier.padding(horizontal = GalleryDesign.gap))
+    AppIdentityLabel(
+        detail = stringResource(R.string.app_version, version),
+        modifier = Modifier.padding(horizontal = GallerySpacing.sm),
+    )
 }
 
 @Composable
 internal fun AppIdentityLabel(detail: String, modifier: Modifier = Modifier) {
     Row(
         modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(GalleryDesign.separation),
+        horizontalArrangement = Arrangement.spacedBy(GallerySpacing.md),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(
-            Modifier.size(GalleryDesign.dock).clip(GalleryDesign.cover).background(GalleryTheme.dark.surfaceContainer),
+            Modifier
+                .size(GallerySizes.dock)
+                .clip(GalleryShapes.cover)
+                .background(GalleryTheme.dark.surfaceContainer),
             contentAlignment = Alignment.Center,
         ) {
             Image(
@@ -236,7 +279,7 @@ internal fun AppIdentityLabel(detail: String, modifier: Modifier = Modifier) {
         Column {
             GalleryText(stringResource(R.string.app_name), style = GalleryTypography.titleLarge)
             GalleryText(
-                detail,
+                text = detail,
                 color = GalleryTheme.colors.onSurfaceVariant,
                 style = GalleryTypography.bodyMedium,
             )
@@ -245,37 +288,29 @@ internal fun AppIdentityLabel(detail: String, modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun SettingsGroup(title: Int? = null, content: @Composable () -> Unit) {
-    Column(verticalArrangement = Arrangement.spacedBy(GalleryDesign.gap)) {
+private fun SettingsGroup(title: Int? = null, content: @Composable ColumnScope.() -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(GallerySpacing.sm)) {
         if (title != null) {
             GalleryText(
-                stringResource(title),
-                Modifier.padding(horizontal = GalleryDesign.gap).semantics { heading() },
+                text = stringResource(title),
+                modifier = Modifier
+                    .padding(horizontal = GallerySpacing.sm)
+                    .semantics { heading() },
                 style = GalleryTypography.titleMedium,
             )
         }
-        Column(
-            Modifier.fillMaxWidth().clip(GalleryDesign.panel).background(GalleryTheme.colors.surfaceContainer),
-        ) { content() }
+        GalleryCard(Modifier.fillMaxWidth(), content = content)
     }
-}
-
-@Composable
-private fun SettingsDivider() {
-    Box(
-        Modifier.fillMaxWidth().padding(horizontal = GalleryDesign.inset).height(1.dp)
-            .background(GalleryTheme.colors.outlineVariant),
-    )
 }
 
 @Composable
 private fun UpdateAction(status: String, warning: Boolean, label: String, enabled: Boolean, onClick: () -> Unit) {
     Column(
-        Modifier.padding(GalleryDesign.inset),
-        verticalArrangement = Arrangement.spacedBy(GalleryDesign.separation),
+        Modifier.padding(GallerySpacing.lg),
+        verticalArrangement = Arrangement.spacedBy(GallerySpacing.md),
     ) {
         GalleryText(
-            status,
+            text = status,
             modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
             color = if (warning) GalleryTheme.colors.error else GalleryTheme.colors.onSurface,
             style = GalleryTypography.titleMedium,
@@ -287,68 +322,37 @@ private fun UpdateAction(status: String, warning: Boolean, label: String, enable
 @Composable
 private fun AutomaticUpdateRow(checked: Boolean, toggle: () -> Unit) {
     Row(
-        Modifier.fillMaxWidth().toggleable(checked, role = Role.Switch, onValueChange = { toggle() })
-            .heightIn(min = GalleryDesign.target).padding(GalleryDesign.inset),
-        horizontalArrangement = Arrangement.spacedBy(GalleryDesign.separation),
+        Modifier
+            .fillMaxWidth()
+            .toggleable(checked, role = Role.Switch, onValueChange = { toggle() })
+            .heightIn(min = GallerySizes.dock)
+            .padding(GallerySpacing.lg),
+        horizontalArrangement = Arrangement.spacedBy(GallerySpacing.md),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
             GalleryText(stringResource(R.string.update_automatic), style = GalleryTypography.titleMedium)
             GalleryText(
-                stringResource(R.string.update_automatic_summary),
+                text = stringResource(R.string.update_automatic_summary),
                 color = GalleryTheme.colors.onSurfaceVariant,
                 style = GalleryTypography.bodyMedium,
             )
         }
-        val track by animateColorAsState(
-            if (checked) GalleryTheme.colors.surfaceContainerHighest else GalleryTheme.colors.surfaceContainerHigh,
-            GalleryDesign.effects(),
-            label = "Update switch track",
-        )
-        val thumb by animateColorAsState(
-            if (checked) GalleryTheme.colors.primary else GalleryTheme.colors.onSurfaceVariant,
-            GalleryDesign.effects(),
-            label = "Update switch thumb",
-        )
-        val offset = animateDpAsState(
-            if (checked) 24.dp else 4.dp,
-            GalleryDesign.effects(),
-            label = "Update switch position",
-        )
-        Box(
-            Modifier.size(width = 48.dp, height = 28.dp).clip(CircleShape).background(track),
-            contentAlignment = Alignment.CenterStart,
-        ) {
-            Box(Modifier.offset { IntOffset(offset.value.roundToPx(), 0) }
-                .size(20.dp).background(thumb, CircleShape))
-        }
-    }
-}
-
-@Composable
-private fun SettingsRow(label: Int, onClick: () -> Unit) {
-    Row(
-        Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onClick)
-            .heightIn(min = GalleryDesign.dock)
-            .padding(horizontal = GalleryDesign.inset, vertical = GalleryDesign.gap),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(GalleryDesign.gap),
-    ) {
-        GalleryText(stringResource(label), Modifier.weight(1f), style = GalleryTypography.titleMedium)
-        GalleryIcon(
-            Icons.AutoMirrored.Filled.KeyboardArrowRight, null, Modifier.size(GalleryDesign.icon),
-            tint = GalleryTheme.colors.onSurfaceVariant,
-        )
+        GallerySwitch(checked = checked, onCheckedChange = null)
     }
 }
 
 @Composable
 private fun PolicySection(title: Int, body: Int) {
     Column(
-        Modifier.padding(horizontal = GalleryDesign.gap),
-        verticalArrangement = Arrangement.spacedBy(GalleryDesign.gap),
+        Modifier.padding(horizontal = GallerySpacing.sm),
+        verticalArrangement = Arrangement.spacedBy(GallerySpacing.sm),
     ) {
-        GalleryText(stringResource(title), Modifier.semantics { heading() }, style = GalleryTypography.titleMedium)
+        GalleryText(
+            text = stringResource(title),
+            modifier = Modifier.semantics { heading() },
+            style = GalleryTypography.titleMedium,
+        )
         GalleryText(stringResource(body), color = GalleryTheme.colors.onSurfaceVariant)
     }
 }

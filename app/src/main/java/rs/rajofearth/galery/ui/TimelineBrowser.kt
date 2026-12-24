@@ -1,12 +1,9 @@
 package rs.rajofearth.galery.ui
 
-import rs.rajofearth.galery.ui.theme.GalleryTheme
 import android.text.format.DateFormat
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -28,9 +25,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.text.BasicText
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
@@ -45,38 +39,27 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalLocale
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalLocale
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
-import java.text.SimpleDateFormat
-import java.util.Calendar
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import rs.rajofearth.galery.R
 import rs.rajofearth.galery.data.MediaItem
-
-@Composable
-internal fun TimelineTransition(open: Boolean, content: @Composable (Boolean) -> Unit) {
-    val offset = with(LocalDensity.current) { GalleryDesign.gap.roundToPx() }
-    AnimatedContent(
-        targetState = open,
-        modifier = Modifier.fillMaxSize(),
-        transitionSpec = {
-            val direction = if (targetState) 1 else -1
-            (fadeIn(GalleryDesign.effects()) + slideInVertically(GalleryDesign.spatial()) { direction * offset })
-                .togetherWith(fadeOut(GalleryDesign.effects()) + slideOutVertically(GalleryDesign.spatial()) { -direction * offset })
-        },
-        label = "Timeline navigation",
-    ) { content(it) }
-}
+import rs.rajofearth.galery.ui.design.GalleryIcons
+import rs.rajofearth.galery.ui.design.GalleryMotion
+import rs.rajofearth.galery.ui.design.GalleryShapes
+import rs.rajofearth.galery.ui.design.GallerySizes
+import rs.rajofearth.galery.ui.design.GallerySpacing
+import rs.rajofearth.galery.ui.theme.GalleryText
+import rs.rajofearth.galery.ui.theme.GalleryTheme
+import rs.rajofearth.galery.ui.theme.GalleryTypography
+import java.text.SimpleDateFormat
+import java.util.Calendar
 
 @Composable
 internal fun TimelineBrowser(
@@ -114,57 +97,85 @@ internal fun TimelineBrowser(
     }
 
     Box(Modifier.fillMaxSize()) {
-        AnimatedContent(
-            targetState = viewingYears,
-            modifier = Modifier.align(Alignment.TopCenter).widthIn(max = 560.dp)
-                .fillMaxSize().glassBackdropSource(backdrop),
-            transitionSpec = { fadeIn(GalleryDesign.effects()) togetherWith fadeOut(GalleryDesign.effects()) },
-            label = "Timeline periods",
-        ) { years ->
-            LazyColumn(
-                modifier = Modifier.fillMaxSize(),
-                state = if (years) yearsState else monthsState,
-                verticalArrangement = Arrangement.spacedBy(GalleryDesign.separation),
-                contentPadding = PaddingValues(
-                    start = contentPadding.calculateStartPadding(layoutDirection) + GalleryDesign.inset,
-                    top = contentPadding.calculateTopPadding() + 4.dp,
-                    end = contentPadding.calculateEndPadding(layoutDirection) + GalleryDesign.inset,
-                    bottom = maxOf(navPadding + GalleryDesign.dock + GalleryDesign.gap * 2, contentPadding.calculateBottomPadding()),
-                ),
+        if (items.isEmpty()) {
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .padding(contentPadding)
+                    .padding(horizontal = GallerySpacing.xl),
+                contentAlignment = Alignment.Center,
             ) {
-                items(if (years) index.years else months, key = { it.key }) { period ->
-                    val label = remember(period.key, years, locale, undated) {
-                        when {
-                            period.year == UnknownYear -> undated
-                            years -> yearFormatter.format(period.anchor.dateMillis)
-                            else -> monthFormatter.format(period.anchor.dateMillis)
+                GalleryText(
+                    text = stringResource(R.string.timeline_empty),
+                    color = GalleryTheme.colors.onSurfaceVariant,
+                    style = GalleryTypography.bodyLarge,
+                )
+            }
+        } else {
+            AnimatedContent(
+                targetState = viewingYears,
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .widthIn(max = GallerySizes.sheetMaxWidth)
+                    .fillMaxSize()
+                    .glassBackdropSource(backdrop),
+                transitionSpec = { fadeIn(GalleryMotion.effects()) togetherWith fadeOut(GalleryMotion.effects()) },
+                label = "Timeline periods",
+            ) { years ->
+                LazyColumn(
+                    modifier = Modifier.fillMaxSize(),
+                    state = if (years) yearsState else monthsState,
+                    verticalArrangement = Arrangement.spacedBy(GallerySpacing.md),
+                    contentPadding = PaddingValues(
+                        start = contentPadding.calculateStartPadding(layoutDirection) + GallerySpacing.lg,
+                        top = contentPadding.calculateTopPadding() + GallerySpacing.xs,
+                        end = contentPadding.calculateEndPadding(layoutDirection) + GallerySpacing.lg,
+                        bottom = maxOf(
+                            navPadding + GallerySizes.dock + GallerySpacing.sm * 2,
+                            contentPadding.calculateBottomPadding(),
+                        ),
+                    ),
+                ) {
+                    items(if (years) index.years else months, key = { it.key }) { period ->
+                        val label = remember(period.key, years, locale, undated) {
+                            when {
+                                period.year == UnknownYear -> undated
+                                years -> yearFormatter.format(period.anchor.dateMillis)
+                                else -> monthFormatter.format(period.anchor.dateMillis)
+                            }
                         }
-                    }
-                    PeriodCover(period, label, years) {
-                        if (years && period.year != UnknownYear) showMonths(period.year)
-                        else onJumpToDay(period.anchor)
+                        PeriodCover(period, label, years) {
+                            if (years && period.year != UnknownYear) showMonths(period.year)
+                            else onJumpToDay(period.anchor)
+                        }
                     }
                 }
             }
         }
         CompositionLocalProvider(LocalGalleryGlass provides backdrop) {
             Row(
-                Modifier.align(Alignment.BottomCenter).navigationBarsPadding()
-                    .padding(horizontal = GalleryDesign.inset, vertical = GalleryDesign.gap),
-                horizontalArrangement = Arrangement.spacedBy(GalleryDesign.separation),
+                Modifier
+                    .align(Alignment.BottomCenter)
+                    .navigationBarsPadding()
+                    .padding(horizontal = GallerySpacing.lg, vertical = GallerySpacing.sm),
+                horizontalArrangement = Arrangement.spacedBy(GallerySpacing.md),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 GalleryIconButton(
-                    Icons.Filled.Close,
+                    GalleryIcons.Close,
                     stringResource(R.string.timeline_close),
                     onClose,
                     Modifier.galleryPill(),
-                    size = GalleryDesign.dock,
+                    size = GallerySizes.dock,
                 )
                 GalleryTabs(
-                    listOf(stringResource(R.string.timeline_years), stringResource(R.string.timeline_months), stringResource(R.string.timeline_days)),
+                    listOf(
+                        stringResource(R.string.timeline_years),
+                        stringResource(R.string.timeline_months),
+                        stringResource(R.string.timeline_days),
+                    ),
                     if (viewingYears) 0 else 1,
-                    horizontalPadding = GalleryDesign.separation,
+                    horizontalPadding = GallerySpacing.md,
                     onSelect = { destination ->
                         when (destination) {
                             0 -> viewingYears = true
@@ -177,7 +188,8 @@ internal fun TimelineBrowser(
                                 } else showMonths(year)
                             }
                             2 -> {
-                                val anchor = visiblePeriods.getOrNull(scrollState.firstVisibleItemIndex)?.anchor ?: items.firstOrNull()
+                                val anchor = visiblePeriods.getOrNull(scrollState.firstVisibleItemIndex)?.anchor
+                                    ?: items.firstOrNull()
                                 if (anchor != null) onJumpToDay(anchor) else onClose()
                             }
                         }
@@ -190,10 +202,14 @@ internal fun TimelineBrowser(
 
 @Composable
 private fun PeriodCover(period: TimelinePeriod, label: String, yearCover: Boolean, onClick: () -> Unit) {
-    val shape = GalleryDesign.cover
+    val colors = GalleryTheme.colors
+    val shape = GalleryShapes.cover
     Box(
-        Modifier.fillMaxWidth().aspectRatio(if (yearCover) 1.10f else 1.55f)
-            .clip(shape).background(GalleryTheme.colors.surfaceContainer)
+        Modifier
+            .fillMaxWidth()
+            .aspectRatio(if (yearCover) 1.10f else 1.55f)
+            .clip(shape)
+            .background(colors.surfaceContainer)
             .clickable(role = Role.Button, onClick = onClick),
     ) {
         AsyncImage(
@@ -204,17 +220,18 @@ private fun PeriodCover(period: TimelinePeriod, label: String, yearCover: Boolea
             modifier = Modifier.fillMaxSize(),
         )
         Box(
-            Modifier.fillMaxWidth().align(Alignment.BottomStart).background(
-                Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.78f))),
-            ).padding(start = 16.dp, end = 16.dp, top = 36.dp, bottom = 16.dp),
+            Modifier
+                .fillMaxWidth()
+                .align(Alignment.BottomStart)
+                .background(
+                    Brush.verticalGradient(listOf(Color.Transparent, colors.mediaScrim)),
+                )
+                .padding(start = GallerySpacing.lg, end = GallerySpacing.lg, top = 36.dp, bottom = GallerySpacing.lg),
         ) {
-            BasicText(
+            GalleryText(
                 text = label,
-                style = TextStyle(
-                    color = Color.White,
-                    fontSize = if (yearCover) 30.sp else 22.sp,
-                    fontWeight = FontWeight.SemiBold,
-                ),
+                color = colors.onMedia,
+                style = if (yearCover) GalleryTypography.periodYear else GalleryTypography.periodMonth,
             )
         }
     }

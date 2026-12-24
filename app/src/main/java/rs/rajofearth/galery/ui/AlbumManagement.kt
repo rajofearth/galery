@@ -6,12 +6,12 @@ import android.net.Uri
 import android.os.Build
 import android.provider.MediaStore
 import android.widget.Toast
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.RequiresApi
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -21,12 +21,6 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.CreateNewFolder
-import androidx.compose.material.icons.filled.DeleteOutline
-import androidx.compose.material.icons.filled.Edit
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -36,29 +30,40 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.input.KeyboardCapitalization
-import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import rs.rajofearth.galery.R
 import rs.rajofearth.galery.data.AlbumFolder
+import rs.rajofearth.galery.data.AlbumMoveResult
 import rs.rajofearth.galery.data.MediaAlbum
 import rs.rajofearth.galery.data.MediaItem
 import rs.rajofearth.galery.data.albumName
 import rs.rajofearth.galery.data.canRename
 import rs.rajofearth.galery.data.folder
 import rs.rajofearth.galery.data.moveAlbumMedia
-import rs.rajofearth.galery.ui.theme.GalleryIcon
-import rs.rajofearth.galery.ui.theme.GalleryTheme
+import rs.rajofearth.galery.ui.design.GalleryIcons
+import rs.rajofearth.galery.ui.design.GalleryListRow
+import rs.rajofearth.galery.ui.design.GalleryPillAction
+import rs.rajofearth.galery.ui.design.GalleryShapes
+import rs.rajofearth.galery.ui.design.GallerySpacing
+import rs.rajofearth.galery.ui.design.GalleryTextField
 import rs.rajofearth.galery.ui.theme.GalleryText
+import rs.rajofearth.galery.ui.theme.GalleryTheme
 import rs.rajofearth.galery.ui.theme.GalleryTypography
 
 internal class AlbumManagement(
@@ -67,48 +72,116 @@ internal class AlbumManagement(
     val move: ((List<MediaItem>) -> Unit)?,
 )
 
+internal class AlbumMoveModel : ViewModel() {
+    var operation by mutableStateOf<AlbumMove?>(null)
+        private set
+    var pendingWriteUris by mutableStateOf<List<Uri>?>(null)
+        private set
+    var writeRequestLaunched by mutableStateOf(false)
+    var writeApproval: CompletableDeferred<Boolean>? = null
+        private set
+    var completedOutcome by mutableStateOf<AlbumMoveOutcome?>(null)
+        private set
+
+    fun startMove(context: Context, items: List<MediaItem>, destination: AlbumFolder, rename: Boolean) {
+        if (operation != null || items.isEmpty()) return
+        val move = AlbumMove(items, destination, rename)
+        operation = move
+        val appContext = context.applicationContext
+        viewModelScope.launch {
+            val result = try {
+                moveAlbumMedia(appContext.contentResolver, move.items, move.destination) { uris ->
+                    val approval = CompletableDeferred<Boolean>()
+                    writeApproval = approval
+                    writeRequestLaunched = false
+                    pendingWriteUris = uris
+                    try {
+                        approval.await()
+                    } finally {
+                        pendingWriteUris = null
+                        writeRequestLaunched = false
+                        writeApproval = null
+                    }
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: RuntimeException) {
+                AlbumMoveResult(moved = 0, cancelled = false)
+            } finally {
+                operation = null
+            }
+            completedOutcome = AlbumMoveOutcome(move, result)
+        }
+    }
+
+    fun resolveWriteApproval(granted: Boolean) {
+        writeApproval?.complete(granted)
+    }
+
+    fun consumeOutcome() {
+        completedOutcome = null
+    }
+}
+
+internal data class AlbumMove(val items: List<MediaItem>, val destination: AlbumFolder, val rename: Boolean)
+
+internal data class AlbumMoveOutcome(val move: AlbumMove, val result: AlbumMoveResult)
+
 @Composable
 internal fun rememberAlbumManagement(
     albums: () -> List<MediaAlbum>,
     frameAtDraw: () -> GlassFrame?,
     onTrash: (List<MediaItem>) -> Unit,
     onMediaChanged: () -> Unit,
+    pinnedAlbumKeys: Set<String> = emptySet(),
+    onTogglePin: ((String) -> Unit)? = null,
 ): AlbumManagement {
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return AlbumManagement(false, null, null)
     val context = LocalContext.current
+    val activity = LocalActivity.current as ComponentActivity
+    val model = remember(activity) { ViewModelProvider(activity)[AlbumMoveModel::class.java] }
     val resources = LocalResources.current
     val refresh by rememberUpdatedState(onMediaChanged)
     var sheet by remember { mutableStateOf<AlbumSheet?>(null) }
-    var operation by remember { mutableStateOf<AlbumMove?>(null) }
-    var writeApproval by remember { mutableStateOf<CompletableDeferred<Boolean>?>(null) }
+
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) {
-        writeApproval?.complete(it.resultCode == Activity.RESULT_OK)
+        model.resolveWriteApproval(it.resultCode == Activity.RESULT_OK)
     }
 
-    LaunchedEffect(operation) {
-        val move = operation ?: return@LaunchedEffect
-        val result = moveAlbumMedia(context.contentResolver, move.items, move.destination) { uris ->
-            val approval = CompletableDeferred<Boolean>()
-            writeApproval = approval
-            try {
-                launcher.launch(albumWriteRequest(context, uris))
-                approval.await()
-            } catch (_: RuntimeException) {
-                Toast.makeText(context, R.string.album_move_permission_failed, Toast.LENGTH_LONG).show()
-                false
-            } finally {
-                writeApproval = null
-            }
+    LaunchedEffect(model.pendingWriteUris, model.writeRequestLaunched) {
+        val uris = model.pendingWriteUris
+        if (uris == null || model.writeRequestLaunched) return@LaunchedEffect
+        model.writeRequestLaunched = true
+        try {
+            val request = withContext(Dispatchers.IO) { albumWriteRequest(context, uris) }
+            launcher.launch(request)
+        } catch (cancelled: CancellationException) {
+            model.writeRequestLaunched = false
+            throw cancelled
+        } catch (_: RuntimeException) {
+            Toast.makeText(context, R.string.album_move_permission_failed, Toast.LENGTH_LONG).show()
+            model.resolveWriteApproval(false)
         }
-        operation = null
-        if (result.moved > 0) refresh()
+    }
+
+    LaunchedEffect(model.completedOutcome) {
+        val outcome = model.completedOutcome ?: return@LaunchedEffect
+        model.consumeOutcome()
+        if (outcome.result.moved > 0) refresh()
         val text = when {
-            result.cancelled && result.moved == 0 -> null
-            result.moved == 0 -> resources.getString(R.string.album_move_failed)
-            result.moved < move.items.size -> resources.getString(R.string.album_move_partial, result.moved, move.items.size)
-            move.rename -> resources.getString(R.string.album_renamed, move.destination.name)
+            outcome.result.cancelled && outcome.result.moved == 0 -> null
+            outcome.result.moved == 0 -> resources.getString(R.string.album_move_failed)
+            outcome.result.moved < outcome.move.items.size -> resources.getString(
+                R.string.album_move_partial,
+                outcome.result.moved,
+                outcome.move.items.size,
+            )
+            outcome.move.rename -> resources.getString(R.string.album_renamed, outcome.move.destination.name)
             else -> resources.getQuantityString(
-                R.plurals.album_move_done, result.moved, result.moved, move.destination.name,
+                R.plurals.album_move_done,
+                outcome.result.moved,
+                outcome.result.moved,
+                outcome.move.destination.name,
             )
         }
         if (text != null) Toast.makeText(context, text, Toast.LENGTH_LONG).show()
@@ -117,7 +190,7 @@ internal fun rememberAlbumManagement(
     fun startMove(items: List<MediaItem>, destination: AlbumFolder, rename: Boolean = false) {
         val changed = items.filter { it.albumKey != destination.key }
         sheet = null
-        if (changed.isNotEmpty()) operation = AlbumMove(changed, destination, rename)
+        if (changed.isNotEmpty()) model.startMove(context, changed, destination, rename)
     }
 
     sheet?.let { active ->
@@ -126,16 +199,28 @@ internal fun rememberAlbumManagement(
                 is AlbumSheet.Actions -> {
                     val folder = active.album.folder
                     AlbumActionList(
-                        active.album,
+                        album = active.album,
+                        pinned = active.album.key in pinnedAlbumKeys,
+                        onTogglePin = onTogglePin?.let { toggle ->
+                            {
+                                sheet = null
+                                toggle(active.album.key)
+                            }
+                        },
                         onRename = if (folder.canRename && folder.accepts(active.album.items)) {
                             { sheet = AlbumSheet.Name(active.album.items, folder) }
-                        } else null,
-                        onTrash = { sheet = null; onTrash(active.album.items) },
+                        } else {
+                            null
+                        },
+                        onTrash = {
+                            sheet = null
+                            onTrash(active.album.items)
+                        },
                     )
                 }
                 is AlbumSheet.MoveTo -> AlbumMovePicker(
-                    active.items,
-                    albums(),
+                    items = active.items,
+                    albums = albums(),
                     onCreate = { sheet = AlbumSheet.Name(active.items, original = null) },
                     onPick = { startMove(active.items, it) },
                 )
@@ -146,7 +231,9 @@ internal fun rememberAlbumManagement(
                         original = active.original,
                         folderForName = { AlbumFolder(active.items.first().volumeName, "$parent/$it") },
                         exists = { candidate ->
-                            existing.any { it.volume == candidate.volume && it.path.equals(candidate.path, ignoreCase = true) }
+                            existing.any {
+                                it.volume == candidate.volume && it.path.equals(candidate.path, ignoreCase = true)
+                            }
                         },
                         onCancel = {
                             sheet = if (active.original == null) AlbumSheet.MoveTo(active.items) else null
@@ -159,10 +246,10 @@ internal fun rememberAlbumManagement(
     }
 
     return AlbumManagement(
-        isBusy = operation != null,
-        manage = { if (operation == null) sheet = AlbumSheet.Actions(it) },
+        isBusy = model.operation != null,
+        manage = { if (model.operation == null) sheet = AlbumSheet.Actions(it) },
         move = { items ->
-            if (operation == null && items.isNotEmpty()) {
+            if (model.operation == null && items.isNotEmpty()) {
                 if (items.any { it.volumeName != items.first().volumeName }) {
                     Toast.makeText(context, R.string.album_move_same_storage, Toast.LENGTH_LONG).show()
                 } else {
@@ -179,20 +266,46 @@ private sealed interface AlbumSheet {
     data class Name(val items: List<MediaItem>, val original: AlbumFolder?) : AlbumSheet
 }
 
-private data class AlbumMove(val items: List<MediaItem>, val destination: AlbumFolder, val rename: Boolean)
-
 @RequiresApi(Build.VERSION_CODES.R)
 private fun albumWriteRequest(context: Context, uris: List<Uri>): IntentSenderRequest =
     IntentSenderRequest.Builder(MediaStore.createWriteRequest(context.contentResolver, uris).intentSender).build()
 
 @Composable
-private fun AlbumActionList(album: MediaAlbum, onRename: (() -> Unit)?, onTrash: () -> Unit) {
-    Column(Modifier.fillMaxWidth().padding(horizontal = GalleryDesign.inset).padding(bottom = GalleryDesign.inset)) {
-        GalleryText(album.name.ifBlank { stringResource(R.string.device_storage) }, style = GalleryTypography.titleLarge)
-        if (onRename != null) {
-            AlbumActionRow(R.string.album_rename, Icons.Filled.Edit, onClick = onRename)
+private fun AlbumActionList(
+    album: MediaAlbum,
+    pinned: Boolean,
+    onTogglePin: (() -> Unit)?,
+    onRename: (() -> Unit)?,
+    onTrash: () -> Unit,
+) {
+    Column(Modifier.fillMaxWidth().padding(bottom = GallerySpacing.lg)) {
+        GalleryText(
+            text = album.name.ifBlank { stringResource(R.string.device_storage) },
+            modifier = Modifier
+                .padding(horizontal = GallerySpacing.lg, vertical = GallerySpacing.xs)
+                .semantics { heading() },
+            style = GalleryTypography.titleLarge,
+        )
+        if (onTogglePin != null) {
+            GalleryListRow(
+                title = stringResource(if (pinned) R.string.album_unpin else R.string.album_pin),
+                leadingIcon = if (pinned) GalleryIcons.Pin else GalleryIcons.PinOutlined,
+                onClick = onTogglePin,
+            )
         }
-        AlbumActionRow(R.string.album_delete, Icons.Filled.DeleteOutline, destructive = true, onClick = onTrash)
+        if (onRename != null) {
+            GalleryListRow(
+                title = stringResource(R.string.album_rename),
+                leadingIcon = GalleryIcons.Edit,
+                onClick = onRename,
+            )
+        }
+        GalleryListRow(
+            title = stringResource(R.string.album_delete),
+            leadingIcon = GalleryIcons.DeleteOutline,
+            destructive = true,
+            onClick = onTrash,
+        )
     }
 }
 
@@ -209,46 +322,36 @@ private fun AlbumMovePicker(
             (current.size > 1 || album.key !in current) && album.folder.accepts(items)
         }
     }
-    Column(Modifier.fillMaxWidth().padding(horizontal = GalleryDesign.inset).padding(bottom = GalleryDesign.inset)) {
-        GalleryText(stringResource(R.string.album_move_title), style = GalleryTypography.titleLarge)
-        GalleryText(
-            pluralStringResource(R.plurals.album_move_prompt, items.size, items.size),
-            color = GalleryTheme.colors.onSurfaceVariant,
-            style = GalleryTypography.bodyMedium,
+    Column(Modifier.fillMaxWidth().padding(bottom = GallerySpacing.lg)) {
+        Column(
+            Modifier.padding(horizontal = GallerySpacing.lg, vertical = GallerySpacing.xs),
+            verticalArrangement = Arrangement.spacedBy(GallerySpacing.xs),
+        ) {
+            GalleryText(
+                text = stringResource(R.string.album_move_title),
+                modifier = Modifier.semantics { heading() },
+                style = GalleryTypography.titleLarge,
+            )
+            GalleryText(
+                text = pluralStringResource(R.plurals.album_move_prompt, items.size, items.size),
+                color = GalleryTheme.colors.onSurfaceVariant,
+                style = GalleryTypography.bodyMedium,
+            )
+        }
+        GalleryListRow(
+            title = stringResource(R.string.album_create),
+            leadingIcon = GalleryIcons.CreateNewAlbum,
+            onClick = onCreate,
         )
-        AlbumActionRow(R.string.album_create, Icons.Filled.CreateNewFolder, onClick = onCreate)
         LazyColumn(Modifier.heightIn(max = 360.dp)) {
             items(options, key = { it.key }) { album ->
-                Column(
-                    Modifier.fillMaxWidth().clip(GalleryDesign.cover).clickable(role = Role.Button) {
-                        onPick(album.folder)
-                    }.heightIn(min = GalleryDesign.target).padding(vertical = GalleryDesign.gap),
-                ) {
-                    GalleryText(album.name, style = GalleryTypography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    GalleryText(
-                        album.folder.path,
-                        color = GalleryTheme.colors.onSurfaceVariant,
-                        style = GalleryTypography.bodyMedium,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
+                GalleryListRow(
+                    title = album.name,
+                    subtitle = album.folder.path,
+                    onClick = { onPick(album.folder) },
+                )
             }
         }
-    }
-}
-
-@Composable
-private fun AlbumActionRow(label: Int, icon: ImageVector, destructive: Boolean = false, onClick: () -> Unit) {
-    val tint = if (destructive) GalleryTheme.colors.error else GalleryTheme.colors.onSurface
-    Row(
-        Modifier.fillMaxWidth().clip(GalleryDesign.cover).clickable(role = Role.Button, onClick = onClick)
-            .heightIn(min = GalleryDesign.target),
-        horizontalArrangement = Arrangement.spacedBy(GalleryDesign.separation),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        GalleryIcon(icon, null, tint = tint)
-        GalleryText(stringResource(label), color = tint, style = GalleryTypography.titleMedium)
     }
 }
 
@@ -261,38 +364,52 @@ private fun AlbumNameForm(
     onSave: (AlbumFolder) -> Unit,
 ) {
     var input by remember(original) { mutableStateOf(original?.name.orEmpty()) }
+    val focusRequester = remember { FocusRequester() }
+    LaunchedEffect(original) { focusRequester.requestFocus() }
     val destination = albumName(input)?.let(folderForName)
     val nameTaken = destination != null && destination != original && exists(destination)
+    val canSave = destination != null && destination != original && !nameTaken
+    val errorText = when {
+        nameTaken -> stringResource(R.string.album_name_used)
+        input.isNotBlank() && destination == null -> stringResource(R.string.album_name_invalid)
+        else -> null
+    }
     Column(
-        Modifier.fillMaxWidth().imePadding().padding(horizontal = GalleryDesign.inset).padding(bottom = GalleryDesign.inset),
-        verticalArrangement = Arrangement.spacedBy(GalleryDesign.separation),
+        Modifier
+            .fillMaxWidth()
+            .imePadding()
+            .padding(horizontal = GallerySpacing.lg)
+            .padding(bottom = GallerySpacing.lg),
+        verticalArrangement = Arrangement.spacedBy(GallerySpacing.md),
     ) {
-        GalleryText(stringResource(if (original == null) R.string.album_create else R.string.album_rename), style = GalleryTypography.titleLarge)
-        GalleryText(stringResource(R.string.album_name), style = GalleryTypography.labelLarge)
-        BasicTextField(
+        GalleryText(
+            text = stringResource(if (original == null) R.string.album_create else R.string.album_rename),
+            modifier = Modifier.semantics { heading() },
+            style = GalleryTypography.titleLarge,
+        )
+        GalleryTextField(
             value = input,
             onValueChange = { input = it },
-            modifier = Modifier.fillMaxWidth().clip(GalleryDesign.cover).background(GalleryTheme.colors.surfaceContainer)
-                .padding(GalleryDesign.inset),
-            textStyle = GalleryTypography.bodyLarge.copy(color = GalleryTheme.colors.onSurface),
-            cursorBrush = SolidColor(GalleryTheme.colors.primary),
-            singleLine = true,
-            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
+            modifier = Modifier.fillMaxWidth(),
+            placeholder = stringResource(R.string.album_name),
+            error = errorText,
+            shape = GalleryShapes.cover,
+            imeAction = ImeAction.Done,
+            onAction = { if (canSave && destination != null) onSave(destination) },
+            focusRequester = focusRequester,
         )
-        if (nameTaken || (input.isNotBlank() && destination == null)) {
-            GalleryText(
-                stringResource(if (nameTaken) R.string.album_name_used else R.string.album_name_invalid),
-                color = GalleryTheme.colors.error,
-                style = GalleryTypography.bodyMedium,
-            )
-        }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(GalleryDesign.gap, Alignment.End)) {
+        Row(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(GallerySpacing.sm, Alignment.End),
+        ) {
             GalleryPillAction(stringResource(R.string.album_cancel), onClick = onCancel)
             GalleryPillAction(
-                stringResource(if (original == null) R.string.album_create_move else R.string.album_rename),
+                label = stringResource(if (original == null) R.string.album_create_move else R.string.album_rename),
                 primary = true,
-                enabled = destination != null && destination != original && !nameTaken,
-            ) { if (destination != null) onSave(destination) }
+                enabled = canSave,
+            ) {
+                if (destination != null) onSave(destination)
+            }
         }
     }
 }

@@ -3,6 +3,7 @@ package rs.rajofearth.galery
 import android.content.res.Configuration
 import android.graphics.drawable.ColorDrawable
 import android.os.Bundle
+import android.view.Window
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
@@ -11,6 +12,11 @@ import androidx.compose.ui.graphics.toArgb
 import rs.rajofearth.galery.data.GaleryPreferences
 import rs.rajofearth.galery.ui.GaleryApp
 import rs.rajofearth.galery.ui.theme.GalleryTheme
+
+internal fun Window.applyGalleryBackground(light: Boolean) {
+    val background = (if (light) GalleryTheme.light else GalleryTheme.dark).background.toArgb()
+    setBackgroundDrawable(ColorDrawable(background))
+}
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -25,7 +31,7 @@ class MainActivity : ComponentActivity() {
             navigationBarStyle = bars,
         )
         super.onCreate(savedInstanceState)
-        window.setBackgroundDrawable(ColorDrawable((if (light) GalleryTheme.light else GalleryTheme.dark).background.toArgb()))
+        window.applyGalleryBackground(light)
         setContent {
             GaleryApp(prefs)
         }

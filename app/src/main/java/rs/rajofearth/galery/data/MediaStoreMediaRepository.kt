@@ -27,12 +27,29 @@ class MediaStoreMediaRepository(private val context: Context) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return@withContext 0
         val resolver = context.contentResolver
         val ids = arrayOf(MediaColumns._ID)
-        MediaStore.getExternalVolumeNames(context).sumOf { volume ->
+        val volumes = MediaStore.getExternalVolumeNames(context)
+        if (volumes.isEmpty()) return@withContext 0
+        var total = 0
+        var succeeded = false
+        var firstError: Exception? = null
+        for (volume in volumes) {
             coroutineContext.ensureActive()
-            val images = mediaCollectionUri(volume, isVideo = false).toUri()
-            val videos = mediaCollectionUri(volume, isVideo = true).toUri()
-            resolver.queryTrash(images, ids).use { it.count } + resolver.queryTrash(videos, ids).use { it.count }
+            try {
+                val images = mediaCollectionUri(volume, isVideo = false).toUri()
+                val videos = mediaCollectionUri(volume, isVideo = true).toUri()
+                total += resolver.queryTrash(images, ids).use { it.count } +
+                    resolver.queryTrash(videos, ids).use { it.count }
+                succeeded = true
+            } catch (e: IOException) {
+                if (firstError == null) firstError = e
+            } catch (e: SecurityException) {
+                if (firstError == null) firstError = e
+            } catch (e: IllegalArgumentException) {
+                if (firstError == null) firstError = e
+            }
         }
+        if (!succeeded && firstError != null) throw firstError
+        total
     }
 
     suspend fun loadMedia(trashed: Boolean = false): List<MediaItem> = withContext(Dispatchers.IO) {
@@ -42,27 +59,45 @@ class MediaStoreMediaRepository(private val context: Context) {
         } else {
             setOf("external")
         }
-        val batches = coroutineScope {
-            volumes.flatMap { volume ->
+        if (volumes.isEmpty()) return@withContext emptyList()
+        val results = coroutineScope {
+            volumes.map { volume ->
                 val volumeDirectory = volumeDirectory(volume)
-                listOf(false, true).map { isVideo ->
-                    val collection = mediaCollectionUri(volume, isVideo).toUri()
-                    async {
-                        val nomediaByDirectory = mutableMapOf<File, Boolean>()
-                        buildList {
-                            readCollection(context.contentResolver, collection, volume, volumeDirectory, isVideo, trashed) { item ->
-                                if (trashed || MediaVisibility.isVisible(item.displayName, item.relativePath, emptySet()) &&
-                                    !hasNomediaAncestor(item, volumeDirectory, nomediaByDirectory)
-                                ) {
-                                    add(item)
+                async {
+                    try {
+                        val items = coroutineScope {
+                            listOf(false, true).map { isVideo ->
+                                val collection = mediaCollectionUri(volume, isVideo).toUri()
+                                async {
+                                    val nomediaByDirectory = mutableMapOf<File, Boolean>()
+                                    buildList {
+                                        readCollection(context.contentResolver, collection, volume, volumeDirectory, isVideo, trashed) { item ->
+                                            if (trashed || MediaVisibility.isVisible(item.displayName, item.relativePath, emptySet()) &&
+                                                !hasNomediaAncestor(item, volumeDirectory, nomediaByDirectory)
+                                            ) {
+                                                add(item)
+                                            }
+                                        }
+                                    }
                                 }
-                            }
+                            }.awaitAll().flatten()
                         }
+                        Result.success(items)
+                    } catch (e: IOException) {
+                        Result.failure(e)
+                    } catch (e: SecurityException) {
+                        Result.failure(e)
+                    } catch (e: IllegalArgumentException) {
+                        Result.failure(e)
                     }
                 }
             }.awaitAll()
         }
-        batches.flatten().sortedBy(MediaSort())
+        val succeeded = results.filter { it.isSuccess }
+        if (succeeded.isEmpty()) {
+            results.firstNotNullOfOrNull { it.exceptionOrNull() }?.let { throw it }
+        }
+        succeeded.flatMap { it.getOrThrow() }.sortedBy(MediaSort())
     }
 
     private fun volumeDirectory(volume: String): File? {
@@ -79,6 +114,9 @@ class MediaStoreMediaRepository(private val context: Context) {
     }
 }
 
+internal fun orientedDimensions(width: Int, height: Int, orientation: Int): Pair<Int, Int> =
+    if (orientation % 180 != 0) height to width else width to height
+
 private suspend fun readCollection(
     resolver: ContentResolver,
     collection: Uri,
@@ -90,6 +128,11 @@ private suspend fun readCollection(
 ) {
     val durationColumn = MediaStore.Video.Media.DURATION
     val usesRelativePath = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q
+    val orientationColumn = when {
+        Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q -> MediaColumns.ORIENTATION
+        !isVideo -> MediaStore.Images.ImageColumns.ORIENTATION
+        else -> null
+    }
     val projection = buildList {
         add(MediaColumns._ID)
         add(MediaColumns.DISPLAY_NAME)
@@ -101,6 +144,7 @@ private suspend fun readCollection(
         add(MediaColumns.HEIGHT)
         add(MediaColumns.DATA)
         if (usesRelativePath) add(MediaColumns.RELATIVE_PATH)
+        if (orientationColumn != null) add(orientationColumn)
         if (isVideo) add(durationColumn)
     }.toTypedArray()
 
@@ -120,14 +164,20 @@ private suspend fun readCollection(
             coroutineContext.ensureActive()
             val filePath = cursor.text(index(MediaColumns.DATA))
             val relativePath = if (usesRelativePath) cursor.text(index(MediaColumns.RELATIVE_PATH)) else null
+            val orientation = orientationColumn?.let { cursor.number(index(it)).toInt() } ?: 0
+            val (width, height) = orientedDimensions(
+                width = cursor.number(index(MediaColumns.WIDTH)).toInt(),
+                height = cursor.number(index(MediaColumns.HEIGHT)).toInt(),
+                orientation = orientation,
+            )
             onItem(
                 MediaItem(
                     id = cursor.getLong(idIndex),
                     displayName = cursor.getString(nameIndex).orEmpty(),
                     isVideo = isVideo,
                     dateAdded = cursor.number(index(MediaColumns.DATE_ADDED)),
-                    width = cursor.number(index(MediaColumns.WIDTH)).toInt(),
-                    height = cursor.number(index(MediaColumns.HEIGHT)).toInt(),
+                    width = width,
+                    height = height,
                     durationMs = cursor.number(index(durationColumn)),
                     dateTaken = cursor.number(index(MediaStore.Images.ImageColumns.DATE_TAKEN)),
                     sizeBytes = cursor.number(index(MediaColumns.SIZE), default = -1L),

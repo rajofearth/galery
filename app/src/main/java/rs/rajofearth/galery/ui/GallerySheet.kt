@@ -25,8 +25,6 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.shape.CircleShape
-import rs.rajofearth.galery.ui.theme.GalleryTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
@@ -39,7 +37,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
@@ -51,6 +48,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.DialogWindowProvider
+import rs.rajofearth.galery.ui.design.GalleryMotion
+import rs.rajofearth.galery.ui.design.GalleryShapes
+import rs.rajofearth.galery.ui.design.GallerySizes
+import rs.rajofearth.galery.ui.theme.GalleryTheme
 import kotlin.math.roundToInt
 
 @Composable
@@ -68,13 +69,14 @@ internal fun GallerySheet(
     var dragOffset by remember { mutableFloatStateOf(0f) }
     val offset by animateFloatAsState(
         targetValue = dragOffset,
-        animationSpec = if (dragging || closing) snap() else GalleryDesign.spatial(),
+        animationSpec = if (dragging || closing) snap() else GalleryMotion.spatial(),
         label = "Sheet drag",
     )
     val density = LocalDensity.current
-    val dragThreshold = with(density) { 56.dp.toPx() }
+    val dragThreshold = with(density) { GallerySizes.dock.toPx() }
     val flingThreshold = with(density) { 750.dp.toPx() }
-    val sheetTint = GalleryTheme.colors.surfaceContainerLow
+    val colors = GalleryTheme.colors
+    val sheetTint = colors.surfaceContainerLow
     val requestDismiss = {
         if (dismissEnabled) {
             closing = true
@@ -98,12 +100,12 @@ internal fun GallerySheet(
         Box(Modifier.fillMaxSize()) {
             transition.AnimatedVisibility(
                 visible = { it },
-                enter = fadeIn(GalleryDesign.spatial()),
-                exit = fadeOut(GalleryDesign.effects()),
+                enter = fadeIn(GalleryMotion.spatial()),
+                exit = fadeOut(GalleryMotion.effects()),
             ) {
                 Box(
                     Modifier.fillMaxSize()
-                        .background(Color.Black.copy(alpha = if (frameAtDraw == null) 0.64f else 0.28f))
+                        .background(if (frameAtDraw == null) colors.scrim else colors.glassScrim)
                         .clearAndSetSemantics {}
                         .clickable(interactionSource = null, indication = null, onClick = requestDismiss),
                 )
@@ -111,15 +113,15 @@ internal fun GallerySheet(
             transition.AnimatedVisibility(
                 visible = { it },
                 modifier = Modifier.align(Alignment.BottomCenter).statusBarsPadding(),
-                enter = slideInVertically(GalleryDesign.spatial()) { it },
-                exit = slideOutVertically(GalleryDesign.effects()) { it },
+                enter = slideInVertically(GalleryMotion.spatial()) { it },
+                exit = slideOutVertically(GalleryMotion.effects()) { it },
             ) {
                 Column(
-                    modifier = Modifier.widthIn(max = 560.dp).fillMaxWidth()
+                    modifier = Modifier.widthIn(max = GallerySizes.sheetMaxWidth).fillMaxWidth()
                         .offset { IntOffset(0, offset.roundToInt()) }
                         .then(
-                            if (frameAtDraw == null) Modifier.clip(GalleryDesign.sheet).background(sheetTint)
-                            else Modifier.sampledGlass(GalleryDesign.sheet, sheetTint, frameAtDraw),
+                            if (frameAtDraw == null) Modifier.clip(GalleryShapes.sheet).background(sheetTint)
+                            else Modifier.sampledGlass(GalleryShapes.sheet, sheetTint, frameAtDraw),
                         )
                         .pointerInput(Unit) {
                             // Keep taps on the sheet from reaching the scrim behind it.
@@ -137,7 +139,7 @@ internal fun GallerySheet(
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     Box(
-                        modifier = Modifier.fillMaxWidth().height(40.dp)
+                        modifier = Modifier.fillMaxWidth().height(GallerySizes.touchTarget)
                             .draggable(
                                 state = rememberDraggableState {
                                     dragOffset = (dragOffset + it).coerceAtLeast(0f)
@@ -169,6 +171,6 @@ internal fun GallerySheet(
 internal fun MediaSheetHandle() {
     Box(
         Modifier.size(32.dp, 4.dp)
-            .background(GalleryTheme.colors.onSurfaceVariant.copy(alpha = 0.48f), CircleShape),
+            .background(GalleryTheme.colors.onSurfaceVariant.copy(alpha = 0.48f), GalleryShapes.pill),
     )
 }

@@ -12,10 +12,12 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.unit.dp
@@ -33,7 +35,25 @@ internal class MediaTileTargets {
         DisposableEffect(this, key) {
             onDispose { tiles.remove(key) }
         }
-        return Modifier.onGloballyPositioned { tiles[key] = it }
+        return Modifier.onGloballyPositioned { coords ->
+            if (coords.isAttached) tiles[key] = coords else tiles.remove(key)
+        }
+    }
+
+    fun boundsInRoot(key: String): Rect? {
+        val tile = tiles[key] ?: return null
+        if (!tile.isAttached) {
+            tiles.remove(key)
+            return null
+        }
+        return tile.boundsInRoot().takeUnless { it.isEmpty }
+    }
+
+    fun clearInvisible() {
+        val iterator = tiles.entries.iterator()
+        while (iterator.hasNext()) {
+            if (!iterator.next().value.isAttached) iterator.remove()
+        }
     }
 
     fun at(position: Offset, nearest: Boolean): String? {

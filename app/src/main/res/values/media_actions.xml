@@ -9,11 +9,11 @@
         <item quantity="one">Move %1$d item to Trash?</item>
         <item quantity="other">Move %1$d items to Trash?</item>
     </plurals>
-    <string name="media_trash_restorable">You can restore these items from Trash in Albums.</string>
+    <string name="media_trash_restorable">You can restore these items from Trash in Albums</string>
     <string name="media_trash_cancel">Cancel</string>
     <string name="media_details_title">Details</string>
     <string name="media_details_filename">Filename</string>
-    <string name="media_details_folder">Folder</string>
+    <string name="media_details_folder">Album</string>
     <string name="media_details_path">Full path</string>
     <string name="media_details_size">Size</string>
     <string name="media_details_date_taken">Date taken</string>

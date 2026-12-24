@@ -1,7 +1,7 @@
 package rs.rajofearth.galery
 
-import android.os.Bundle
 import android.content.SharedPreferences
+import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
@@ -11,24 +11,26 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentSize
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
@@ -51,10 +53,26 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
-import rs.rajofearth.galery.ui.GalleryIconButton
-import rs.rajofearth.galery.ui.GalleryPillAction
-import rs.rajofearth.galery.ui.GallerySegment
-import rs.rajofearth.galery.ui.GalleryTabs
+import rs.rajofearth.galery.ui.design.GalleryActionStyle
+import rs.rajofearth.galery.ui.design.GalleryBadge
+import rs.rajofearth.galery.ui.design.GalleryCard
+import rs.rajofearth.galery.ui.design.GalleryDivider
+import rs.rajofearth.galery.ui.design.GalleryIconButton
+import rs.rajofearth.galery.ui.design.GalleryIcons
+import rs.rajofearth.galery.ui.design.GalleryListRow
+import rs.rajofearth.galery.ui.design.GalleryLoadingIndicator
+import rs.rajofearth.galery.ui.design.GalleryPillAction
+import rs.rajofearth.galery.ui.design.GalleryProgressBar
+import rs.rajofearth.galery.ui.design.GalleryRadioRow
+import rs.rajofearth.galery.ui.design.GallerySegment
+import rs.rajofearth.galery.ui.design.GalleryShapes
+import rs.rajofearth.galery.ui.design.GallerySizes
+import rs.rajofearth.galery.ui.design.GallerySlider
+import rs.rajofearth.galery.ui.design.GallerySpacing
+import rs.rajofearth.galery.ui.design.GallerySwitch
+import rs.rajofearth.galery.ui.design.GalleryTabs
+import rs.rajofearth.galery.ui.design.GalleryTextButton
+import rs.rajofearth.galery.ui.design.GalleryTextField
 import rs.rajofearth.galery.ui.theme.GalleryText
 import rs.rajofearth.galery.ui.theme.GalleryTheme
 import rs.rajofearth.galery.ui.theme.GalleryTypography
@@ -142,8 +160,8 @@ private fun ComponentCanvas(preferences: SharedPreferences) {
         val colors = GalleryTheme.colors
         Column(Modifier.fillMaxSize().background(colors.background)) {
             Row(
-                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                Modifier.fillMaxWidth().padding(horizontal = GallerySpacing.lg, vertical = GallerySpacing.sm),
+                horizontalArrangement = Arrangement.spacedBy(GallerySpacing.sm),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 GalleryText("Component canvas", Modifier.weight(1f), style = GalleryTypography.titleMedium)
@@ -201,7 +219,7 @@ private fun ComponentCanvas(preferences: SharedPreferences) {
                 )
                 Box(Modifier.wrapContentSize(Alignment.TopStart, unbounded = true)) {
                     Column(
-                        Modifier.width(440.dp).onSizeChanged { board = it }
+                        Modifier.width(480.dp).onSizeChanged { board = it }
                             .graphicsLayer {
                                 transformOrigin = TransformOrigin(0f, 0f)
                                 translationX = camera.offset.x
@@ -209,18 +227,19 @@ private fun ComponentCanvas(preferences: SharedPreferences) {
                                 scaleX = camera.scale
                                 scaleY = camera.scale
                             }
-                            .padding(24.dp),
-                        verticalArrangement = Arrangement.spacedBy(16.dp),
+                            .padding(GallerySpacing.xl),
+                        verticalArrangement = Arrangement.spacedBy(GallerySpacing.lg),
                     ) {
                         CanvasExamples { status = it }
                     }
                 }
             }
             Row(
-                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                Modifier.fillMaxWidth().padding(horizontal = GallerySpacing.lg, vertical = GallerySpacing.sm),
+                horizontalArrangement = Arrangement.spacedBy(GallerySpacing.sm, Alignment.End),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                GalleryText(status, Modifier.weight(1f), style = GalleryTypography.bodySmall)
+                GalleryText(status, Modifier.weight(1f), style = GalleryTypography.bodySmall, maxLines = 1)
                 GalleryPillAction("Fit all", onClick = fit)
                 GalleryPillAction("Reset view") { camera = CanvasCamera() }
             }
@@ -230,67 +249,169 @@ private fun ComponentCanvas(preferences: SharedPreferences) {
 
 @Composable
 private fun CanvasExamples(reportAction: (String) -> Unit) {
-    var selectedSegment by remember { mutableStateOf(0) }
-    var selectedTab by remember { mutableStateOf(0) }
+    var selectedSegment by remember { mutableIntStateOf(0) }
+    var selectedTab by remember { mutableIntStateOf(0) }
+    var checkedSwitch by remember { mutableStateOf(true) }
+    var uncheckedSwitch by remember { mutableStateOf(false) }
+    var selectedRadio by remember { mutableIntStateOf(0) }
+    var angle by remember { mutableFloatStateOf(0f) }
+    var seek by remember { mutableFloatStateOf(0.42f) }
+    var searchQuery by remember { mutableStateOf("Sunset") }
+    var albumName by remember { mutableStateOf("") }
 
-    CanvasGroup("Pill action · emphasis") {
+    CanvasGroup("Pill actions") {
         CanvasExample("Standard", Modifier.weight(1f)) {
-            GalleryPillAction("Continue") { reportAction("Standard action activated") }
+            GalleryPillAction("Cancel") { reportAction("Standard action") }
         }
         CanvasExample("Primary", Modifier.weight(1f)) {
-            GalleryPillAction("Continue", primary = true) { reportAction("Primary action activated") }
+            GalleryPillAction("Save", style = GalleryActionStyle.Primary) { reportAction("Primary action") }
         }
-    }
-    CanvasGroup("Pill action · availability") {
-        CanvasExample("Enabled", Modifier.weight(1f)) {
-            GalleryPillAction("Continue") { reportAction("Action activated") }
+        CanvasExample("Destructive", Modifier.weight(1f)) {
+            GalleryPillAction("Delete", style = GalleryActionStyle.Destructive) { reportAction("Destructive action") }
         }
         CanvasExample("Disabled", Modifier.weight(1f)) {
-            GalleryPillAction("Continue", enabled = false) {}
+            GalleryPillAction("Save", enabled = false) {}
         }
     }
-    CanvasGroup("Icon button · availability") {
-        CanvasExample("Enabled", Modifier.weight(1f)) {
-            GalleryIconButton(Icons.Filled.Close, "Close", { reportAction("Close activated") })
+    CanvasGroup("Text buttons") {
+        CanvasExample("Standard", Modifier.weight(1f)) {
+            GalleryTextButton("Reset", { reportAction("Text button") })
+        }
+        CanvasExample("Destructive", Modifier.weight(1f)) {
+            GalleryTextButton("Empty trash", { reportAction("Destructive text button") }, destructive = true)
         }
         CanvasExample("Disabled", Modifier.weight(1f)) {
-            GalleryIconButton(Icons.Filled.Close, "Close", {}, enabled = false)
+            GalleryTextButton("Reset", {}, enabled = false)
         }
     }
-    CanvasGroup("Icon button · size") {
-        CanvasExample("Default target", Modifier.weight(1f)) {
-            GalleryIconButton(Icons.Filled.Refresh, "Refresh", { reportAction("Refresh activated") })
+    CanvasGroup("Icon buttons") {
+        CanvasExample("Standard", Modifier.weight(1f)) {
+            GalleryIconButton(GalleryIcons.Close, "Close", { reportAction("Close") })
         }
-        CanvasExample("Compact target", Modifier.weight(1f)) {
-            GalleryIconButton(Icons.Filled.Refresh, "Refresh", { reportAction("Refresh activated") }, size = 40.dp)
+        CanvasExample("Glass compact", Modifier.weight(1f)) {
+            GalleryIconButton(
+                GalleryIcons.Refresh,
+                "Refresh",
+                { reportAction("Refresh") },
+                visualSize = GallerySizes.visualButton,
+                glass = true,
+            )
+        }
+        CanvasExample("Disabled", Modifier.weight(1f)) {
+            GalleryIconButton(GalleryIcons.Close, "Close", {}, enabled = false)
         }
     }
-    CanvasGroup("Segment · selection") {
-        repeat(2) { index ->
-            CanvasExample(if (selectedSegment == index) "Selected" else "Unselected", Modifier.weight(1f)) {
-                GallerySegment("Photos", selectedSegment == index, { selectedSegment = index })
+    CanvasGroup("Segments") {
+        CanvasExample("Selected", Modifier.weight(1f)) {
+            GallerySegment("Photos", selectedSegment == 0, { selectedSegment = 0 })
+        }
+        CanvasExample("Unselected", Modifier.weight(1f)) {
+            GallerySegment("Albums", selectedSegment == 1, { selectedSegment = 1 })
+        }
+        CanvasExample("Disabled", Modifier.weight(1f)) {
+            GallerySegment("Videos", false, {}, enabled = false)
+        }
+    }
+    CanvasGroup("Tabs") {
+        CanvasExample("Library filter", Modifier.weight(1f)) {
+            GalleryTabs(listOf("All", "Photos", "Videos"), selectedTab, { selectedTab = it })
+        }
+    }
+    CanvasGroup("Switches") {
+        CanvasExample("Checked", Modifier.weight(1f)) {
+            GallerySwitch(checkedSwitch, { checkedSwitch = it })
+        }
+        CanvasExample("Unchecked", Modifier.weight(1f)) {
+            GallerySwitch(uncheckedSwitch, { uncheckedSwitch = it })
+        }
+        CanvasExample("Disabled", Modifier.weight(1f)) {
+            GallerySwitch(true, {}, enabled = false)
+        }
+    }
+    CanvasColumnGroup("Radio rows") {
+        GalleryCard {
+            Column(Modifier.selectableGroup()) {
+                GalleryRadioRow("Match device", selectedRadio == 0, { selectedRadio = 0 })
+                GalleryDivider(horizontalInset = GallerySpacing.lg)
+                GalleryRadioRow("Dark theme", selectedRadio == 1, { selectedRadio = 1 })
             }
         }
     }
-    CanvasGroup("Segment · availability") {
-        CanvasExample("Enabled", Modifier.weight(1f)) {
-            GallerySegment("Photos", false, { reportAction("Segment activated") })
-        }
-        CanvasExample("Disabled", Modifier.weight(1f)) {
-            GallerySegment("Photos", false, {}, enabled = false)
+    CanvasColumnGroup("Progress and loading") {
+        GalleryProgressBar(0.64f)
+        Row(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(GallerySpacing.lg),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            GalleryLoadingIndicator()
+            GalleryBadge("01:24", onMedia = true)
+            GalleryBadge("142 items", onMedia = false)
         }
     }
-    CanvasGroup("Tabs · active destination") {
-        CanvasExample("Library filter", Modifier.weight(1f)) {
-            GalleryTabs(listOf("All", "Photos", "Videos"), selectedTab, { selectedTab = it })
+    CanvasColumnGroup("Sliders") {
+        GallerySlider(
+            value = angle,
+            onValueChange = { angle = it },
+            valueRange = -45f..45f,
+            centerDetent = 0f,
+            contentDescription = "Straighten angle",
+        )
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .clip(GalleryShapes.cover)
+                .background(GalleryTheme.dark.background)
+                .padding(horizontal = GallerySpacing.md),
+        ) {
+            GallerySlider(
+                value = seek,
+                onValueChange = { seek = it },
+                onMedia = true,
+                contentDescription = "Playback position",
+            )
+        }
+    }
+    CanvasColumnGroup("Text fields") {
+        GalleryTextField(
+            value = searchQuery,
+            onValueChange = { searchQuery = it },
+            placeholder = "Search photos",
+            leadingIcon = GalleryIcons.Search,
+            clearLabel = "Clear search",
+        )
+        GalleryTextField(
+            value = albumName,
+            onValueChange = { albumName = it },
+            placeholder = "Album name",
+            shape = GalleryShapes.cover,
+            error = "Enter an album name",
+        )
+    }
+    CanvasColumnGroup("Card and list rows") {
+        GalleryCard {
+            GalleryListRow(
+                title = "Camera",
+                subtitle = "1,248 items",
+                leadingIcon = GalleryIcons.PhotoAlbum,
+                showChevron = true,
+                onClick = { reportAction("Opened Camera") },
+            )
+            GalleryDivider(horizontalInset = GallerySpacing.lg)
+            GalleryListRow(
+                title = "Delete album",
+                leadingIcon = GalleryIcons.DeleteOutline,
+                destructive = true,
+                onClick = { reportAction("Delete album") },
+            )
         }
     }
 }
 
 @Composable
-private fun CanvasGroup(title: String, content: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit) {
+private fun CanvasGroup(title: String, content: @Composable RowScope.() -> Unit) {
     val muted = GalleryTheme.colors.onSurfaceVariant
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(GallerySpacing.sm)) {
         GalleryText(title, color = muted, style = GalleryTypography.labelLarge)
         Row(
             Modifier.fillMaxWidth()
@@ -304,8 +425,8 @@ private fun CanvasGroup(title: String, content: @Composable androidx.compose.fou
                         style = Stroke(stroke, pathEffect = PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 4.dp.toPx()))),
                     )
                 }
-                .padding(12.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                .padding(GallerySpacing.md),
+            horizontalArrangement = Arrangement.spacedBy(GallerySpacing.md),
             verticalAlignment = Alignment.CenterVertically,
             content = content,
         )
@@ -313,8 +434,33 @@ private fun CanvasGroup(title: String, content: @Composable androidx.compose.fou
 }
 
 @Composable
+private fun CanvasColumnGroup(title: String, content: @Composable () -> Unit) {
+    val muted = GalleryTheme.colors.onSurfaceVariant
+    Column(verticalArrangement = Arrangement.spacedBy(GallerySpacing.sm)) {
+        GalleryText(title, color = muted, style = GalleryTypography.labelLarge)
+        Column(
+            Modifier.fillMaxWidth()
+                .drawBehind {
+                    val stroke = 1.dp.toPx()
+                    drawRoundRect(
+                        color = muted.copy(alpha = 0.25f),
+                        topLeft = Offset(stroke / 2f, stroke / 2f),
+                        size = Size(size.width - stroke, size.height - stroke),
+                        cornerRadius = CornerRadius(12.dp.toPx()),
+                        style = Stroke(stroke, pathEffect = PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 4.dp.toPx()))),
+                    )
+                }
+                .padding(GallerySpacing.md),
+            verticalArrangement = Arrangement.spacedBy(GallerySpacing.md),
+        ) {
+            content()
+        }
+    }
+}
+
+@Composable
 private fun CanvasExample(label: String, modifier: Modifier, content: @Composable () -> Unit) {
-    Column(modifier, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(modifier, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(GallerySpacing.sm)) {
         content()
         GalleryText(label, color = GalleryTheme.colors.onSurfaceVariant, style = GalleryTypography.bodySmall)
     }

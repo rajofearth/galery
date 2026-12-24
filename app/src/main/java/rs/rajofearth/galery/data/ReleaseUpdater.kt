@@ -3,6 +3,8 @@ package rs.rajofearth.galery.data
 import android.content.Context
 import android.content.pm.PackageInfo
 import android.content.pm.PackageManager
+import android.content.pm.Signature
+import android.os.Build
 import android.os.SystemClock
 import androidx.core.content.FileProvider
 import java.io.File
@@ -12,6 +14,7 @@ import java.security.MessageDigest
 import javax.net.ssl.HttpsURLConnection
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.job
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import kotlin.coroutines.coroutineContext
@@ -122,24 +125,59 @@ internal class ReleaseUpdater(private val context: Context) {
     fun discardStaleDownload() {
         if (!apk.isFile) return
         if (System.currentTimeMillis() - apk.lastModified() > STALE_APK_MS ||
-            pm.getPackageArchiveInfo(apk.path, 0)?.versionName == versionName
+            archiveInfo(apk.path, 0)?.versionName == versionName
         ) deleteDownload()
     }
 
-    @Suppress("DEPRECATION")
-    private fun installed(): PackageInfo = pm.getPackageInfo(context.packageName, PackageManager.GET_SIGNATURES)
+    private fun signingFlags(): Int = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+        PackageManager.GET_SIGNING_CERTIFICATES
+    } else {
+        @Suppress("DEPRECATION")
+        PackageManager.GET_SIGNATURES
+    }
 
-    @Suppress("DEPRECATION")
+    private fun installed(): PackageInfo {
+        val flags = signingFlags()
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            pm.getPackageInfo(context.packageName, PackageManager.PackageInfoFlags.of(flags.toLong()))
+        } else {
+            @Suppress("DEPRECATION")
+            pm.getPackageInfo(context.packageName, flags)
+        }
+    }
+
+    private fun archiveInfo(path: String, flags: Int): PackageInfo? =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            pm.getPackageArchiveInfo(path, PackageManager.PackageInfoFlags.of(flags.toLong()))
+        } else {
+            @Suppress("DEPRECATION")
+            pm.getPackageArchiveInfo(path, flags)
+        }
+
     private fun verifyPackage(version: String) {
-        val candidate = pm.getPackageArchiveInfo(apk.path, PackageManager.GET_SIGNATURES)
+        val candidate = archiveInfo(apk.path, signingFlags())
             ?: throw IOException("Unreadable APK")
         val current = installed()
-        val signatures = current.signatures.orEmpty().toSet()
+        val signatures = current.signersCompat()
         if (candidate.packageName != context.packageName || candidate.versionName != version ||
-            candidate.versionCode <= current.versionCode || signatures.isEmpty() ||
-            candidate.signatures.orEmpty().toSet() != signatures
+            candidate.versionCodeCompat() <= current.versionCodeCompat() || signatures.isEmpty() ||
+            candidate.signersCompat() != signatures
         ) throw IOException("APK does not match the installed Galery")
     }
+}
+
+private fun PackageInfo.versionCodeCompat(): Long = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+    longVersionCode
+} else {
+    @Suppress("DEPRECATION")
+    versionCode.toLong()
+}
+
+private fun PackageInfo.signersCompat(): Set<Signature> = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+    signingInfo?.apkContentsSigners.orEmpty().toSet()
+} else {
+    @Suppress("DEPRECATION")
+    signatures.orEmpty().toSet()
 }
 
 internal fun isNewerRelease(candidate: String, installed: String): Boolean {
@@ -151,9 +189,10 @@ internal fun isNewerRelease(candidate: String, installed: String): Boolean {
     return false
 }
 
-private fun <T> connect(address: String, read: (HttpsURLConnection) -> T): T {
+private suspend fun <T> connect(address: String, read: suspend (HttpsURLConnection) -> T): T {
     var next = URL(address)
     repeat(6) {
+        coroutineContext.ensureActive()
         if (next.protocol != "https" || next.host !in setOf(
                 "api.github.com", "github.com", "release-assets.githubusercontent.com", "objects.githubusercontent.com",
             )
@@ -163,13 +202,20 @@ private fun <T> connect(address: String, read: (HttpsURLConnection) -> T): T {
         connection.readTimeout = 15000
         connection.instanceFollowRedirects = false
         connection.setRequestProperty("User-Agent", "Galery-Android")
+        val cancelHandle = coroutineContext.job.invokeOnCompletion { cause ->
+            if (cause != null) connection.disconnect()
+        }
         try {
             if (connection.responseCode in 300..399) {
                 next = URL(next, connection.getHeaderField("Location") ?: throw IOException("Missing redirect"))
             } else {
                 return read(connection)
             }
+        } catch (e: IOException) {
+            coroutineContext.ensureActive()
+            throw e
         } finally {
+            cancelHandle.dispose()
             connection.disconnect()
         }
     }

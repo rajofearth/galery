@@ -4,4 +4,7 @@
     <string name="viewer_slideshow_pause">Pause slideshow</string>
     <string name="viewer_hide_controls">Hide controls</string>
     <string name="viewer_show_controls">Show controls</string>
+    <string name="viewer_video_error">Could not play this video</string>
+    <string name="viewer_retry">Retry</string>
+    <string name="viewer_trash">Move to trash</string>
 </resources>

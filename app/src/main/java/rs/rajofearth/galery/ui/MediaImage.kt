@@ -2,6 +2,7 @@ package rs.rajofearth.galery.ui
 
 import android.os.Build
 import android.os.CancellationSignal
+import android.os.OperationCanceledException
 import androidx.annotation.RequiresApi
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -20,6 +21,7 @@ import coil3.toAndroidUri
 import coil3.video.VideoFrameDecoder
 import java.io.IOException
 import kotlin.coroutines.resume
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.suspendCancellableCoroutine
 import rs.rajofearth.galery.data.MediaItem
 
@@ -71,13 +73,17 @@ private val MediaStoreThumbnailFetcher = Fetcher.Factory<Uri> { uri, options, _ 
             val bitmap = if (continuation.isActive) {
                 try {
                     resolver.loadThumbnail(uri.toAndroidUri(), android.util.Size(width, height), signal)
+                } catch (e: OperationCanceledException) {
+                    throw CancellationException("Thumbnail load canceled", e)
                 } catch (_: IOException) {
                     null
                 } catch (_: SecurityException) {
                     null
                 }
             } else null
-            continuation.resume(bitmap?.let { ImageFetchResult(it.asImage(), true, DataSource.DISK) })
+            if (continuation.isActive) {
+                continuation.resume(bitmap?.let { ImageFetchResult(it.asImage(), true, DataSource.DISK) })
+            }
         }
     }
 }

@@ -14,6 +14,30 @@ class PhotoEditTest {
     }
 
     @Test
+    fun rotatedAdvancesClockwiseWhenNotFlippedAndResetsPan() {
+        val start = PhotoEdit(turns = 0, flipped = false, panX = 0.5f, panY = -0.25f)
+        val first = start.rotated()
+        assertEquals(1, first.turns)
+        assertEquals(0f, first.panX, 0f)
+        assertEquals(0f, first.panY, 0f)
+        assertEquals(2, first.rotated().turns)
+        assertEquals(3, first.rotated().rotated().turns)
+        assertEquals(0, first.rotated().rotated().rotated().turns)
+    }
+
+    @Test
+    fun rotatedReversesTurnDirectionWhenFlippedAndResetsPan() {
+        val start = PhotoEdit(turns = 0, flipped = true, panX = 0.4f, panY = 0.6f)
+        val first = start.rotated()
+        assertEquals(3, first.turns)
+        assertEquals(0f, first.panX, 0f)
+        assertEquals(0f, first.panY, 0f)
+        assertEquals(2, first.rotated().turns)
+        assertEquals(1, first.rotated().rotated().turns)
+        assertEquals(0, first.rotated().rotated().rotated().turns)
+    }
+
+    @Test
     fun straightenAndPanKeepTheWholeCropInsideTheRotatedSource() {
         for (ratio in CropRatio.entries) {
             for (turns in 0..3) {

@@ -14,14 +14,25 @@ colors:
   onSurfaceVariant: "#A9AFB5"
   outlineVariant: "#34383C"
   error: "#FFB4AB"
+  onDestructive: "#4A0D09"
+  destructiveContainer: "#421816"
+  onDestructiveContainer: "#FFB4AB"
 typography:
   headlineMedium:
     fontSize: 28px
     lineHeight: 36px
-    fontWeight: 700
+    fontWeight: 600
   headlineSmall:
     fontSize: 24px
     lineHeight: 32px
+  periodYear:
+    fontSize: 28px
+    lineHeight: 36px
+    fontWeight: 600
+  periodMonth:
+    fontSize: 20px
+    lineHeight: 28px
+    fontWeight: 600
   titleLarge:
     fontSize: 22px
     lineHeight: 28px
@@ -54,68 +65,117 @@ typography:
     lineHeight: 16px
     fontWeight: 500
 rounded:
-  cover: 16px
+  badge: 4px
+  thumb: 8px
   tileCover: 12px
+  cover: 16px
   panel: 20px
+  sheetTop: 24px
 spacing:
-  inset: 16px
-  gap: 8px
-  separation: 12px
+  tileGap: 2px
+  xs: 4px
+  sm: 8px
+  md: 12px
+  lg: 16px
+  xl: 24px
+  xxl: 32px
+sizes:
+  iconSmall: 16px
+  icon: 20px
+  iconLarge: 28px
+  visualButton: 40px
+  touchTarget: 48px
+  dock: 56px
+  railWidth: 80px
+  sheetMaxWidth: 560px
+  editorMaxWidth: 640px
+  viewerBarMaxWidth: 440px
 components:
   pill-action-primary:
     backgroundColor: "{colors.primary}"
     textColor: "{colors.onPrimary}"
     typography: "{typography.labelLarge}"
+  pill-action-destructive:
+    backgroundColor: "{colors.destructiveContainer}"
+    textColor: "{colors.onDestructiveContainer}"
+    typography: "{typography.labelLarge}"
   pill-action-disabled:
-    backgroundColor: "{colors.surfaceContainerHighest}"
-    textColor: "{colors.onSurfaceVariant}"
+    backgroundColor: "rgba(246, 247, 248, 0.08)"
+    textColor: "rgba(246, 247, 248, 0.38)"
     typography: "{typography.labelLarge}"
 ---
 
 ## Overview
 
-Galery is an Android photo and video library. Media extends to the screen edges while the controls stay inside the system insets.
+Galery is an Android photo and video library. Media reaches the screen edges while controls stay inside system insets.
 
 ## Colors
 
-Pair the primary fill with on-primary text. Use the surface container steps to distinguish controls and selected states. Keep the Viewer dark so its chrome stays legible over photos and video.
+Pair `primary` fills with `onPrimary` text. Use the four `surfaceContainer` steps to separate controls, cards, and active segments. Keep the Viewer dark so chrome stays readable over photos and video.
+
+`GalleryPalette` defines semantic roles on top of the base ramp: `scrim`, `glassScrim`, `mediaScrim`, `onMedia`, `onMediaMuted`, `glassBorder`, `glassTintAlpha`, `viewerGlassTint`, `disabledContainer`, `onDisabled`, `destructive`, `onDestructive`, `destructiveContainer`, `onDestructiveContainer`, and `selectionRing`.
 
 ## Themes
 
-Follow the device theme by default. Settings can choose light or dark. Frontmatter records the dark baseline.
+Settings follow the device theme by default and allow forcing light or dark. Frontmatter records the dark palette.
 
-| Role | Light |
-| --- | --- |
-| `primary` | `#245887` |
-| `onPrimary` | `#FFFFFF` |
-| `background` | `#F8FAFC` |
-| `surfaceContainerLow` | `#F1F4F7` |
-| `surfaceContainer` | `#E8EDF2` |
-| `surfaceContainerHigh` | `#DFE6EE` |
-| `surfaceContainerHighest` | `#D6E0EA` |
-| `onSurface` | `#141B23` |
-| `onSurfaceVariant` | `#344252` |
-| `outlineVariant` | `#CCD5DF` |
-| `error` | `#9E322D` |
+| Role | Dark | Light |
+| --- | --- | --- |
+| `primary` | `#B7DAFF` | `#245887` |
+| `onPrimary` | `#102436` | `#FFFFFF` |
+| `background` | `#000000` | `#F8FAFC` |
+| `surfaceContainerLow` | `#131517` | `#F1F4F7` |
+| `surfaceContainer` | `#1C1C1E` | `#E8EDF2` |
+| `surfaceContainerHigh` | `#222528` | `#DFE6EE` |
+| `surfaceContainerHighest` | `#2A2D30` | `#D6E0EA` |
+| `onSurface` | `#F6F7F8` | `#141B23` |
+| `onSurfaceVariant` | `#A9AFB5` | `#344252` |
+| `outlineVariant` | `#34383C` | `#CCD5DF` |
+| `error` | `#FFB4AB` | `#9E322D` |
+| `onDestructive` | `#4A0D09` | `#FFFFFF` |
+| `destructiveContainer` | `#421816` | `#F9DDDB` |
+| `onDestructiveContainer` | `#FFB4AB` | `#6B1B17` |
+| `glassBorder` | `onSurface` at 8% | `onSurface` at 10% |
+| `glassTintAlpha` | `0.74` | `0.80` |
 
 ## Typography
 
-Use the platform typeface through `GalleryTypography` and `GalleryText`. Use label styles for controls, body for descriptive text, and title styles for headings. The frontmatter uses CSS units for export. Read typography dimensions as sp and shape and spacing dimensions as dp when working in Compose.
+Use the platform typeface through `GalleryTypography` and `GalleryText`. Weights stay at 400, 500, and 600 (`headlineMedium`, `periodYear`, and `periodMonth` use SemiBold). Apply `.tabular()` on counts, dates, durations, and numeric readouts so digits align.
 
-## Layout
+`GalleryText` removes letter spacing in RTL layouts to preserve connected scripts, and defaults single-line text to ellipsis overflow. Read frontmatter typography values as `sp` and spacing, shape, and size values as `dp` in Compose.
 
-Use a floating capsule dock in compact windows and a side rail in wide windows. Use the same header and dock gradients in both themes, tinted by the active background color.
+## Spacing and sizes
 
-## Elevation & Depth
+Layout spacing follows a 4dp grid (`GallerySpacing`: 4, 8, 12, 16, 24, 32dp) with a 2dp `tileGap` for grid seams.
 
-Use the shared sampled glass for chrome over content. Keep the blur, opacity, and edge treatment consistent across themes, and use the active palette for the tint and edge color. Sample in screen coordinates so glass aligns in the main window, menus and sheets. Use the shared surface fill when no backdrop is available.
+Interactive controls in `GallerySizes` enforce a 48dp minimum touch target (`touchTarget`). Compact circular controls can render a 40dp `visualButton` centered inside the 48dp hit area. Standard icons draw at 20dp (`icon`), checkmarks at 16dp (`iconSmall`), and loading indicators at 28dp (`iconLarge`).
 
 ## Shapes
 
-Use the shared cover, tile and panel shapes for their respective surfaces. Round the top corners of sheets and use circular outlines for icon controls and pill actions.
+`GalleryShapes` pairs each surface with a fixed radius: `badge` (4dp), `thumb` (8dp), `tileCover` (12dp), `cover` (16dp), `panel` (20dp), `sheet` (24dp top corners), and `pill` (circle).
 
-## Components
+## Sampled glass
 
-- Use a single glass surface for tabs. Keep the capsule shape and filled selected segment in both themes, using each theme's surface colors and readable label contrast.
-- Use the shared press treatment for controls and the shared effects spring for selection changes.
-- In the Viewer, a tap on the media toggles the chrome. Use the dedicated playback button to start or pause video.
+`GlassBackdrop.kt` renders chrome over live content in screen coordinates so glass aligns across the main window, popups, and sheets. `sampledGlass` clips to the shape, draws the blurred backdrop at full alpha, layers the theme tint at `glassTintAlpha` (0.74 dark, 0.80 light, or 0.72 in the Viewer), draws foreground content, and finishes with a 1dp `glassBorder`. When no backdrop frame is available, the control falls back to the opaque surface fill with the same 1dp border.
+
+Backdrop sampling pauses when the lifecycle drops below `STARTED` and retries after 500ms if a capture throws a runtime error.
+
+## Icons
+
+`GalleryIcons.kt` owns all UI glyphs as 24dp Compose `ImageVector` paths. Directional icons (`ArrowBack`, `Backspace`, `ChevronRight`, `Sort`, `ViewMosaic`, `VolumeOff`, `VolumeUp`, `Undo`, `Redo`) set `autoMirror = true`.
+
+## Motion and interaction
+
+`GalleryMotion` defines two springs: `spatial()` (damping 0.9, stiffness 460) for movement and 0.97 press scale, and `effects()` (damping 1.0, stiffness 620) for color, opacity, and indicator shifts.
+
+Focused controls draw a 2dp `primary` ring via `galleryFocusRing`. Destination entrances via `galleryEntrance` fade from 0.94 to 1.0 over a 4dp rise.
+
+## Shared controls
+
+Shared controls live in `ui/design/GalleryComponents.kt` and are previewed in `ComponentCanvasActivity`:
+
+- `GalleryIconButton`, `GalleryPillAction` (`Standard`, `Primary`, `Destructive`), and `GalleryTextButton`
+- `GallerySegment` and `GalleryTabs` with an RTL-aware sliding indicator
+- `GallerySwitch`, `GalleryRadioRow`, `GalleryListRow`, `GalleryCard`, and `GalleryDivider`
+- `GalleryProgressBar` (4dp tall), `GallerySlider` (RTL-safe, optional center detent with haptic feedback and double-tap reset, plus a dark-media variant), and `GalleryTextField`
+- `GalleryPopup`, `GalleryMenuRow`, `GalleryConfirmSheet`, `GalleryLoadingIndicator`, and `GalleryBadge`

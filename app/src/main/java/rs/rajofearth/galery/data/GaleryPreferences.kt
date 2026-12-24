@@ -2,6 +2,8 @@ package rs.rajofearth.galery.data
 
 import android.content.Context
 import androidx.core.content.edit
+import org.json.JSONArray
+import org.json.JSONException
 
 internal enum class GalleryAppearance {
     System, Light, Dark;
@@ -59,15 +61,96 @@ class GaleryPreferences(context: Context) {
         updated
     }
 
-    fun pruneFavorites(items: List<MediaItem>): Set<String> = synchronized(preferences) {
+    fun pruneFavorites(
+        items: List<MediaItem>,
+        trashedKeys: Set<String> = emptySet(),
+        mountedVolumes: Set<String>? = null,
+    ): Set<String> = synchronized(preferences) {
         val current = favoriteKeys
         if (current.isEmpty()) return@synchronized current
-        val remaining = items.mapNotNullTo(mutableSetOf()) { it.key.takeIf(current::contains) }
+        val activeKeys = items.mapTo(HashSet(items.size)) { it.key }
+        val remaining = current.filterTo(mutableSetOf()) { key ->
+            key in activeKeys ||
+                key in trashedKeys ||
+                (mountedVolumes != null && volumeFromKey(key)?.let { it !in mountedVolumes } == true)
+        }
         if (remaining != current) {
             preferences.edit { putStringSet(FAVORITES, remaining) }
         }
         remaining
     }
+
+    val pinnedAlbumKeys: Set<String>
+        get() = preferences.getStringSet(PINNED_ALBUMS, null).orEmpty().toSet()
+
+    fun togglePinnedAlbum(key: String): Set<String> = synchronized(preferences) {
+        val current = pinnedAlbumKeys
+        val updated = if (key in current) current - key else current + key
+        preferences.edit { putStringSet(PINNED_ALBUMS, updated) }
+        updated
+    }
+
+    val recentSearches: List<String>
+        get() {
+            val raw = preferences.getString(RECENT_SEARCHES, null) ?: return emptyList()
+            return try {
+                val array = JSONArray(raw)
+                buildList(array.length()) {
+                    for (i in 0 until array.length()) {
+                        val entry = array.optString(i).trim()
+                        if (entry.isNotEmpty()) add(entry)
+                    }
+                }.take(MAX_RECENT_SEARCHES)
+            } catch (_: JSONException) {
+                emptyList()
+            }
+        }
+
+    fun recordSearch(query: String): List<String> = synchronized(preferences) {
+        val normalized = query.trim()
+        val current = recentSearches
+        if (normalized.isEmpty()) return@synchronized current
+        val updated = (listOf(normalized) + current.filterNot { it.equals(normalized, ignoreCase = true) })
+            .take(MAX_RECENT_SEARCHES)
+        if (updated != current) {
+            preferences.edit { putString(RECENT_SEARCHES, JSONArray(updated).toString()) }
+        }
+        updated
+    }
+
+    fun removeRecentSearch(query: String): List<String> = synchronized(preferences) {
+        val current = recentSearches
+        val updated = current.filterNot { it == query }
+        if (updated != current) {
+            preferences.edit { putString(RECENT_SEARCHES, JSONArray(updated).toString()) }
+        }
+        updated
+    }
+
+    fun clearRecentSearches(): List<String> = synchronized(preferences) {
+        if (preferences.contains(RECENT_SEARCHES)) {
+            preferences.edit { remove(RECENT_SEARCHES) }
+        }
+        emptyList()
+    }
+
+    var exploreEnabled: Boolean
+        get() = preferences.getBoolean(EXPLORE_ENABLED, false)
+        set(value) {
+            preferences.edit { putBoolean(EXPLORE_ENABLED, value) }
+        }
+
+    var explorePackVersion: Int
+        get() = preferences.getInt(EXPLORE_PACK_VERSION, 0)
+        set(value) {
+            preferences.edit { putInt(EXPLORE_PACK_VERSION, value) }
+        }
+
+    var exploreIndexedCount: Int
+        get() = preferences.getInt(EXPLORE_INDEXED_COUNT, 0)
+        set(value) {
+            preferences.edit { putInt(EXPLORE_INDEXED_COUNT, value) }
+        }
 
     private companion object {
         const val APPEARANCE = "appearance"
@@ -75,5 +158,17 @@ class GaleryPreferences(context: Context) {
         const val SORT_FIELD = "media_sort_field"
         const val SORT_DESCENDING = "media_sort_descending"
         const val FAVORITES = "favorite_keys"
+        const val PINNED_ALBUMS = "pinned_album_keys"
+        const val RECENT_SEARCHES = "recent_searches"
+        const val EXPLORE_ENABLED = "explore_enabled"
+        const val EXPLORE_PACK_VERSION = "explore_pack_version"
+        const val EXPLORE_INDEXED_COUNT = "explore_indexed_count"
+        const val MAX_RECENT_SEARCHES = 6
     }
+}
+
+private fun volumeFromKey(key: String): String? {
+    val prefix = "content://media/"
+    if (!key.startsWith(prefix)) return null
+    return key.substring(prefix.length).substringBefore('/', missingDelimiterValue = "").ifEmpty { null }
 }

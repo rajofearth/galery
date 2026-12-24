@@ -12,7 +12,7 @@
     <string name="about_galery">Browse and organize the photos and videos on your device. The source code is public on GitHub.</string>
     <string name="view_source">View source on GitHub</string>
     <string name="browser_unavailable">No browser is available</string>
-    <string name="settings_information">App information</string>
+    <string name="settings_information">About and legal</string>
     <string name="privacy_media">Your photos and videos</string>
     <string name="privacy_media_body">Galery reads the media you let it access. Browsing, searching, and favorites work on your device without an account. When you share an item, Galery gives access to the app you choose.</string>
     <string name="privacy_updates">Connections to GitHub</string>
@@ -20,9 +20,9 @@
     <string name="privacy_backup">Android backup</string>
     <string name="privacy_backup_body">Android may back up your Galery preferences if you enable system backup.</string>
     <string name="terms_media">Managing media</string>
-    <string name="terms_media_body">Use Galery to view and manage media you have permission to access. Review your selection before sharing it or moving it to the bin. Android decides when items in the bin expire.</string>
-    <string name="terms_updates_body">Updates come from Galery’s public GitHub repository. You choose when to install them. Galery is provided as is. These terms do not limit any rights you have under applicable law.</string>
-    <string name="update_section">App updates</string>
+    <string name="terms_media_body">Use Galery to view and manage media you have permission to access. Review your selection before sharing it or moving it to Trash. Android decides when items in Trash expire.</string>
+    <string name="terms_updates_body">Updates come from Galery\'s public GitHub repository. You choose when to install them. Galery is provided as is. These terms do not limit any rights you have under applicable law.</string>
+    <string name="update_section">Updates</string>
     <string name="update_check_now">Check for updates</string>
     <string name="update_automatic">Automatic checks</string>
     <string name="update_automatic_summary">While Galery is open</string>
@@ -33,10 +33,10 @@
     <string name="update_available">Version %1$s is available</string>
     <string name="update_view">View update</string>
     <string name="update_sheet_title">Update available</string>
-    <string name="update_version_transition">%1$s → %2$s</string>
+    <string name="update_version_transition">%1$s to %2$s</string>
     <string name="update_download_size">%1$s download</string>
-    <string name="update_release_notes">What’s new</string>
-    <string name="update_no_notes">This release has no notes.</string>
+    <string name="update_release_notes">What\'s new</string>
+    <string name="update_no_notes">This release has no notes</string>
     <string name="update_remind">Remind me later</string>
     <string name="update_install_now">Install now</string>
     <string name="update_try_again">Try again</string>
@@ -49,7 +49,7 @@
     <string name="update_stopping">Stopping download…</string>
     <string name="update_verifying">Verifying the update…</string>
     <string name="update_installing">Confirm installation in Android</string>
-    <string name="update_install_permission">Allow Galery to install updates in Android settings.</string>
+    <string name="update_install_permission">Allow Galery to install updates in Android settings</string>
     <string name="update_install_failed">Could not download or verify the update. Try again.</string>
-    <string name="update_install_canceled">Installation did not complete.</string>
+    <string name="update_install_canceled">Installation did not complete</string>
 </resources>

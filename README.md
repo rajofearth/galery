@@ -9,6 +9,7 @@ A local photo and video gallery for Android, built with Kotlin, Compose, and Gal
 - Full-screen Viewer with swipe, zoom, tap-to-hide photo controls, and muted video playback
 - Favorites, drag selection with edge scrolling, sharing, and media details
 - Search by filename, album, and date
+- Opt-in Explore tab: on-device people groups, places, categories, and offline caption search
 - Date browsing by year, month, and day, with a floating glass dock
 
 Sharing supports up to 100 items at a time. Android 11 and later support moving media to system trash and restoring it.

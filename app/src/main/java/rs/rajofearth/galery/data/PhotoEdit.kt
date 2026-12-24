@@ -20,7 +20,7 @@ internal data class PhotoEdit(
     val panX: Float = 0f,
     val panY: Float = 0f,
 ) {
-    fun rotated() = copy(turns = (turns + 1) % 4, panX = 0f, panY = 0f)
+    fun rotated() = copy(turns = (turns + if (flipped) 3 else 1) % 4, panX = 0f, panY = 0f)
 
     fun crop(width: Int, height: Int): PhotoCrop {
         val orientedWidth = (if (turns % 2 == 0) width else height).toFloat()

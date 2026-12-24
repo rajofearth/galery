@@ -103,15 +103,25 @@ internal suspend fun savePhotoCopy(
             else -> 3072
         }
         val bitmap = loadEditablePhoto(context, source, edge)
-        val crop = edit.crop(bitmap.width, bitmap.height)
-        val width = crop.width.roundToInt().coerceAtLeast(1)
-        val height = crop.height.roundToInt().coerceAtLeast(1)
-        val output = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+        val output = try {
+            val crop = edit.crop(bitmap.width, bitmap.height)
+            val width = crop.width.roundToInt().coerceAtLeast(1)
+            val height = crop.height.roundToInt().coerceAtLeast(1)
+            val rendered = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+            try {
+                Canvas(rendered).drawEditedPhoto(
+                    bitmap, edit, crop, RectF(0f, 0f, width.toFloat(), height.toFloat()),
+                    Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG),
+                )
+            } catch (t: Throwable) {
+                rendered.recycle()
+                throw t
+            }
+            rendered
+        } finally {
+            bitmap.recycle()
+        }
         try {
-            Canvas(output).drawEditedPhoto(
-                bitmap, edit, crop, RectF(0f, 0f, width.toFloat(), height.toFloat()),
-                Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG),
-            )
             encoded.outputStream().buffered().use {
                 if (!output.compress(format.bitmapFormat, 96, it)) throw IOException("Could not encode photo")
             }

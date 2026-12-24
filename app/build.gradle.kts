@@ -11,15 +11,25 @@ android {
         applicationId = "rs.rajofearth.galery"
         minSdk = 24
         targetSdk = 37
-        versionCode = 4
-        versionName = "0.4.0"
+        versionCode = 5
+        versionName = "0.5.0"
+        androidResources.localeFilters += "en"
     }
 
     buildTypes {
         release {
             optimization { enable = true }
-            proguardFiles("proguard-rules.pro")
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro",
+            )
+            vcsInfo.include = false
         }
+    }
+
+    dependenciesInfo {
+        includeInApk = false
+        includeInBundle = false
     }
 
     buildFeatures {
@@ -28,6 +38,14 @@ android {
 
     packaging {
         jniLibs.useLegacyPackaging = true
+        resources.excludes += setOf(
+            "META-INF/androidx/**/LICENSE.txt",
+            "META-INF/*.version",
+            "DebugProbesKt.bin",
+            "kotlin/**/*.kotlin_builtins",
+            "**/*.kotlin_builtins",
+            "META-INF/versions/9/OSGI-INF/MANIFEST.MF",
+        )
     }
 
     compileOptions {
@@ -51,8 +69,6 @@ dependencies {
     implementation("androidx.compose.ui:ui")
     implementation("androidx.compose.animation:animation")
     implementation("androidx.compose.foundation:foundation")
-    implementation("androidx.compose.material:material-icons-core")
-    implementation("androidx.compose.material:material-icons-extended")
     implementation("io.coil-kt.coil3:coil-compose:3.6.3")
     implementation("io.coil-kt.coil3:coil-video:3.6.3")
 
